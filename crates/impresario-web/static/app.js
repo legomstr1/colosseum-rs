@@ -1014,7 +1014,7 @@ function closingStage(take) {
   const results = view.players.map((p) => [p.id, p.last_event && p.last_event.round === view.round ? p.last_event.spectators : 0])
     .sort((a, b) => b[1] - a[1]);
   const top = Math.max(1, results[0][1]);
-  const podium = `<div class="podium">${results.map(([i, s]) => `<div class="step" style="--pc:${pColor(i)};--h:${Math.max(14, (100 * s) / top)}%">
+  const podium = `<div class="podium">${results.map(([i, s]) => `<div class="step" style="--pc:${pColor(i)};--h:${s / top}">
     <span class="who">${youOr(i)}</span><span class="bar">${ph.podium_winner === i ? icon('podium') : ''}<b>${s || '–'}</b></span></div>`).join('')}</div>`;
   const pick = (list) => `<span class="toks bigtoks">${list.map((l) => `<button class="tokbtn" title="${esc(l.text)}" data-h="${on(() => act(l.action))}">${tok(body(l.action).asset)}</button>`).join('')}</span>`;
   return `${podium}
