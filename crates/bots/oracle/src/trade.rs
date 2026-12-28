@@ -3,7 +3,7 @@
 //! more than they help the proposer.
 
 use crate::model::{Ctx, Hyp, MAXP, NA};
-use colosseum_engine::{Action, Asset, Assets, Offer, Phase, PlayerId, TradeTerms};
+use impresario_engine::{Action, Asset, Assets, Offer, Phase, PlayerId, TradeTerms};
 
 /// Coin prices tried for a token, in rising order.
 const LADDER: [u32; 12] = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 19, 24];

@@ -1,7 +1,7 @@
 //! Producing-phase planner: searches noble moves (dice, combined, medal)
 //! and the final event choice using plain arithmetic on noble positions.
 
-use colosseum_engine::{Action, Arena, DieFace, Game, NobleKind, PlayerId};
+use impresario_engine::{Action, Arena, DieFace, Game, NobleKind, PlayerId};
 
 const MEDAL_KEEP_VALUE: f64 = 2.5;
 const MAX_MEDAL_MOVES: usize = 3;
@@ -202,7 +202,7 @@ impl Ctx {
 /// Picks the best producing-phase action, or `None` to fall back.
 pub fn plan(game: &Game, legal: &[Action]) -> Option<Action> {
     let me = game.current_player()?;
-    let colosseum_engine::Phase::Producing(pr) = game.phase() else {
+    let impresario_engine::Phase::Producing(pr) = game.phase() else {
         return None;
     };
     let rules = game.rules();

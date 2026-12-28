@@ -4,7 +4,7 @@
 //! `game.rules()` / `game.config()`; only the planner's own tuning lives in
 //! [`Params`].
 
-use colosseum_engine::{Asset, Assets, EventDef, Game, PlayerId};
+use impresario_engine::{Asset, Assets, EventDef, Game, PlayerId};
 
 /// The planner's own tuning knobs (not game rules).
 #[derive(Clone, Debug)]

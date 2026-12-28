@@ -1,9 +1,9 @@
 [package]
-name = "colosseum-bot-house"
+name = "impresario-bot-house"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Colosseum bot: the house strategy from in-person play"
+description = "Impresario bot: the house strategy from in-person play"
 
 [dependencies]
-colosseum-engine.workspace = true
+impresario-engine.workspace = true

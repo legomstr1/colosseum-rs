@@ -1,13 +1,13 @@
 [package]
-name = "colosseum-bot-search"
+name = "impresario-bot-search"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Colosseum bot: Monte Carlo search over determinized playouts"
+description = "Impresario bot: Monte Carlo search over determinized playouts"
 
 [dependencies]
-colosseum-engine.workspace = true
-colosseum-bot-house = { path = "../house" }
-colosseum-bot-oracle = { path = "../oracle" }
-colosseum-bot-maestro = { path = "../maestro" }
-colosseum-bot-chameleon = { path = "../chameleon" }
+impresario-engine.workspace = true
+impresario-bot-house = { path = "../house" }
+impresario-bot-oracle = { path = "../oracle" }
+impresario-bot-maestro = { path = "../maestro" }
+impresario-bot-chameleon = { path = "../chameleon" }

@@ -1,6 +1,6 @@
-use colosseum_bot_showman::ShowmanAgent;
-use colosseum_engine::agent::{Agent, GreedyAgent};
-use colosseum_engine::{Game, GameConfig};
+use impresario_bot_showman::ShowmanAgent;
+use impresario_engine::agent::{Agent, GreedyAgent};
+use impresario_engine::{Game, GameConfig};
 use std::sync::Arc;
 fn main() {
     let config = Arc::new(GameConfig::embedded());
@@ -15,7 +15,7 @@ fn main() {
         let mut agents: Vec<Box<dyn Agent>> = (0..n).map(|i| -> Box<dyn Agent> {
             if i == seat { Box::new(ShowmanAgent::new(seed)) } else { Box::new(GreedyAgent::new(seed + i as u64)) }
         }).collect();
-        colosseum_engine::agent::play_out(&mut game, &mut agents);
+        impresario_engine::agent::play_out(&mut game, &mut agents);
         for p in game.players() {
             let isme = p.id.0 == seat;
             let (s, a, pr, m) = if isme { (&mut sh, &mut sa, &mut sprog, &mut smed) } else { (&mut gr, &mut ga, &mut gprog, &mut gmed) };

@@ -1,14 +1,14 @@
 [package]
-name = "colosseum-bot-chameleon"
+name = "impresario-bot-chameleon"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Colosseum bot: Opponent-modeling adaptive player"
+description = "Impresario bot: Opponent-modeling adaptive player"
 
 [dependencies]
-colosseum-engine.workspace = true
+impresario-engine.workspace = true
 
 [dev-dependencies]
-colosseum-bot-planner = { path = "../planner" }
-colosseum-bot-auctioneer = { path = "../auctioneer" }
-colosseum-bot-trader = { path = "../trader" }
+impresario-bot-planner = { path = "../planner" }
+impresario-bot-auctioneer = { path = "../auctioneer" }
+impresario-bot-trader = { path = "../trader" }

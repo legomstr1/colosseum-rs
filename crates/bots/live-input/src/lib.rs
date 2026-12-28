@@ -1,4 +1,4 @@
-//! Live-input: a Colosseum bot built from what live games against people
+//! Live-input: a Impresario bot built from what live games against people
 //! showed (see `core` for the heuristic and `search` for the Monte Carlo
 //! layer on top of it).
 //!
@@ -15,8 +15,8 @@ pub use crate::core::Core;
 pub use params::Params;
 pub use search::{LiveInputAgent, SearchConfig};
 
-use colosseum_engine::agent::Agent;
-use colosseum_engine::{Action, Game};
+use impresario_engine::agent::Agent;
+use impresario_engine::{Action, Game};
 
 /// The heuristic alone.
 pub struct CoreAgent(pub Core);

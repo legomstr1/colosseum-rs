@@ -1,19 +1,19 @@
 //! Plays the oracle against planner, auctioneer and trader.
 //!
-//! `cargo run --release -p colosseum-bot-oracle --example oracle_eval -- [games] [section] [key=value ...]`
+//! `cargo run --release -p impresario-bot-oracle --example oracle_eval -- [games] [section] [key=value ...]`
 //!
 //! Sections: `all` (default), `mixed`, `h2h`, `time`. Seats are drawn with
 //! repeats; a game always seats at least one oracle (and, head to head, at
 //! least one opponent). Win rate is reported against fair share: wins divided
 //! by the sum of 1/players over the oracle's seats. Timing runs on one thread.
 
-use colosseum_bot_auctioneer::AuctioneerAgent;
-use colosseum_bot_oracle::{OracleAgent, Params};
-use colosseum_bot_planner::PlannerAgent;
-use colosseum_bot_trader::TraderAgent;
-use colosseum_engine::agent::Agent;
-use colosseum_engine::rng::Rng;
-use colosseum_engine::{Game, GameConfig};
+use impresario_bot_auctioneer::AuctioneerAgent;
+use impresario_bot_oracle::{OracleAgent, Params};
+use impresario_bot_planner::PlannerAgent;
+use impresario_bot_trader::TraderAgent;
+use impresario_engine::agent::Agent;
+use impresario_engine::rng::Rng;
+use impresario_engine::{Game, GameConfig};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};

@@ -1,7 +1,7 @@
 //! One decision function per phase, all priced by [`Ctx::value`].
 
 use crate::model::{Ctx, Hold};
-use colosseum_engine::{Acquiring, Action, Producing, Side};
+use impresario_engine::{Acquiring, Action, Producing, Side};
 
 // ---- Investing ---------------------------------------------------------------
 
@@ -325,7 +325,7 @@ fn target_program(c: &Ctx, me: usize) -> Option<u8> {
 fn build_options(c: &Ctx, me: usize, fin: bool) -> Vec<Opt> {
     let g = c.g;
     let pl = &g.players()[me];
-    let pid = colosseum_engine::PlayerId(me);
+    let pid = impresario_engine::PlayerId(me);
     let h0 = Hold::of(pl);
     let base = c.value(&h0);
     let target = if fin { None } else { target_program(c, me) };
@@ -474,7 +474,7 @@ pub fn produce(c: &Ctx, me: usize, legal: &[Action], pr: &Producing) -> Action {
             return a;
         }
         let medals = pl.medals;
-        let pid = colosseum_engine::PlayerId(me);
+        let pid = impresario_engine::PlayerId(me);
         return legal
             .iter()
             .filter_map(|a| match a {
@@ -509,7 +509,7 @@ pub fn close(c: &Ctx, me: usize, legal: &[Action]) -> Action {
     let h0 = Hold::of(&g.players()[me]);
     let base = c.value(&h0);
     let donor = match g.phase() {
-        colosseum_engine::Phase::Closing(cl) => cl.donation.map(|(_, d)| d.0),
+        impresario_engine::Phase::Closing(cl) => cl.donation.map(|(_, d)| d.0),
         _ => None,
     };
     let mut best: Option<(f64, &Action)> = None;

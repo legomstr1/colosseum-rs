@@ -5,7 +5,7 @@
 
 use crate::Params;
 use crate::tables::{EMPEROR, JOKER, NA, SPECIAL, Tables};
-use colosseum_engine::{Game, Phase, PlayerState};
+use impresario_engine::{Game, Phase, PlayerState};
 
 pub const MAXP: usize = 8;
 const MAXPROG: usize = 12;
@@ -66,7 +66,7 @@ impl Hold {
 
     /// Adds tokens as won at auction: Emperor tokens become medals while
     /// the supply lasts; SpecialEvent tokens are kept.
-    pub fn gain_tokens(&mut self, tokens: &[colosseum_engine::Asset], medal_supply: &mut u32) {
+    pub fn gain_tokens(&mut self, tokens: &[impresario_engine::Asset], medal_supply: &mut u32) {
         for &t in tokens {
             let i = t.index();
             if i == EMPEROR {
@@ -365,7 +365,7 @@ impl<'a> Ctx<'a> {
     }
 
     /// Change in `who`'s worth from gaining `lot` (as at auction).
-    pub fn lot_gain(&self, who: usize, lot: &[colosseum_engine::Asset]) -> f64 {
+    pub fn lot_gain(&self, who: usize, lot: &[impresario_engine::Asset]) -> f64 {
         let h = Hold::of(&self.g.players()[who]);
         let tm = self.timing(who);
         let before = self.value_t(&h, &tm);

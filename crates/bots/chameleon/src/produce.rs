@@ -3,7 +3,7 @@
 //! counts the nobles it leaves in threatening rivals' arenas against me.
 
 use crate::model::{Hyp, Model};
-use colosseum_engine::{Action, Arena, DieFace, Phase, PlayerId, Producing};
+use impresario_engine::{Action, Arena, DieFace, Phase, PlayerId, Producing};
 
 const MAXN: usize = 8;
 

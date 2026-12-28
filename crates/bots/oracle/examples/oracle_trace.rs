@@ -3,13 +3,13 @@
 //!
 //! `oracle_trace [games] [log-seed]`
 
-use colosseum_bot_auctioneer::AuctioneerAgent;
-use colosseum_bot_oracle::OracleAgent;
-use colosseum_bot_planner::PlannerAgent;
-use colosseum_bot_trader::TraderAgent;
-use colosseum_engine::agent::Agent;
-use colosseum_engine::rng::Rng;
-use colosseum_engine::{Action, Game, GameConfig, GameEvent};
+use impresario_bot_auctioneer::AuctioneerAgent;
+use impresario_bot_oracle::OracleAgent;
+use impresario_bot_planner::PlannerAgent;
+use impresario_bot_trader::TraderAgent;
+use impresario_engine::agent::Agent;
+use impresario_engine::rng::Rng;
+use impresario_engine::{Action, Game, GameConfig, GameEvent};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 

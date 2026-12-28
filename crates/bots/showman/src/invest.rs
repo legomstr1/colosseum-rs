@@ -1,7 +1,7 @@
 //! Investing: score each candidate investment by how much it raises the
 //! estimated final event, net of what it costs.
 
-use colosseum_engine::{Action, Assets, Game, PlayerId};
+use impresario_engine::{Action, Assets, Game, PlayerId};
 
 /// Tunable weights (kept in one place; not game data).
 pub struct Tune {
@@ -68,7 +68,7 @@ pub fn estimate(game: &Game, me: PlayerId, h: &Hyp, assets: &Assets) -> (f64, Op
         for (a, n) in def.requirement_counts().iter() {
             missing += n.saturating_sub(assets.count(a));
         }
-        missing = missing.saturating_sub(assets.count(colosseum_engine::Asset::Joker));
+        missing = missing.saturating_sub(assets.count(impresario_engine::Asset::Joker));
         // Assume a token or so of useful progress per acquisition left.
         let eff = (missing as f64 - 1.1 * left).max(0.0);
         let lo = eff.floor() as usize;

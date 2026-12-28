@@ -15,7 +15,7 @@ pub struct Game {
 
 impl Game {
     pub fn new(num_players: usize) -> Self {
-        let colosseum_layout = match num_players {
+        let impresario_layout = match num_players {
             3 => vec![vec![8, 9], vec![21, 22], vec![32, 33]],
             4 => vec![vec![3, 4], vec![14, 15], vec![23, 24], vec![32, 33]],
             5 => vec![
@@ -28,7 +28,7 @@ impl Game {
             _ => panic!("Invalid player count"),
         };
 
-        let players = colosseum_layout
+        let players = impresario_layout
             .into_iter()
             .enumerate()
             .map(|(i, positions)| PlayerState::new(PlayerId(i), positions))

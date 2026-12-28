@@ -1,6 +1,6 @@
-use colosseum_bot_rollout::RolloutAgent;
-use colosseum_engine::agent::{Agent, GreedyAgent, RandomAgent};
-use colosseum_engine::{Game, GameConfig};
+use impresario_bot_rollout::RolloutAgent;
+use impresario_engine::agent::{Agent, GreedyAgent, RandomAgent};
+use impresario_engine::{Game, GameConfig};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,7 +29,7 @@ fn main() {
     let budget: usize = args
         .get(2)
         .and_then(|s| s.parse().ok())
-        .unwrap_or(colosseum_bot_rollout::DEFAULT_ROLLOUTS);
+        .unwrap_or(impresario_bot_rollout::DEFAULT_ROLLOUTS);
     let only: Option<String> = args.get(3).cloned();
     let config = Arc::new(GameConfig::embedded());
     for opp in ["greedy", "random"] {

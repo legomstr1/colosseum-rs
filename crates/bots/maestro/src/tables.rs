@@ -1,7 +1,7 @@
 //! Game data flattened into plain arrays once per agent, so the valuation
 //! never has to search the config or allocate.
 
-use colosseum_engine::{Asset, Game};
+use impresario_engine::{Asset, Game};
 
 pub const NA: usize = Asset::COUNT;
 pub const JOKER: usize = Asset::Joker as usize;

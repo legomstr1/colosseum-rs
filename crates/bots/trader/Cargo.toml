@@ -1,9 +1,9 @@
 [package]
-name = "colosseum-bot-trader"
+name = "impresario-bot-trader"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Colosseum bot: Active trade negotiator"
+description = "Impresario bot: Active trade negotiator"
 
 [dependencies]
-colosseum-engine.workspace = true
+impresario-engine.workspace = true

@@ -10,9 +10,9 @@ mod nobles;
 mod trade;
 mod value;
 
-use colosseum_engine::agent::Agent;
-use colosseum_engine::rng::Rng;
-use colosseum_engine::{Action, Asset, Game, Phase, PlayerId, TradeTerms};
+use impresario_engine::agent::Agent;
+use impresario_engine::rng::Rng;
+use impresario_engine::{Action, Asset, Game, Phase, PlayerId, TradeTerms};
 use nobles::NobleSim;
 use trade::{Pair, best_offer, rho};
 use value::{Weights, tune, star_holder, stars_now, weights, worth, worth_now};
@@ -390,7 +390,7 @@ impl Agent for TraderAgent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use colosseum_engine::GameConfig;
+    use impresario_engine::GameConfig;
     use std::sync::Arc;
 
     #[test]

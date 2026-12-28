@@ -1,6 +1,6 @@
 //! Evaluates chameleon against planner, auctioneer and trader.
 //!
-//! `cargo run --release -p colosseum-bot-chameleon --example chameleon_eval [games_per_cell] [timing_games] [timing_reps]`
+//! `cargo run --release -p impresario-bot-chameleon --example chameleon_eval [games_per_cell] [timing_games] [timing_reps]`
 //!
 //! - Mixed: every seat drawn (with repeats) from all four bots, at least one
 //!   chameleon, at 3, 4 and 5 players.
@@ -10,13 +10,13 @@
 //! Win rate is reported against fair share: wins / sum of 1/players over
 //! the bot's seats. `CHAM_TUNE="deny=0.4,..."` overrides chameleon's knobs.
 
-use colosseum_bot_auctioneer::AuctioneerAgent;
-use colosseum_bot_chameleon::{ChameleonAgent, Params};
-use colosseum_bot_planner::PlannerAgent;
-use colosseum_bot_trader::TraderAgent;
-use colosseum_engine::agent::Agent;
-use colosseum_engine::rng::Rng;
-use colosseum_engine::{Game, GameConfig};
+use impresario_bot_auctioneer::AuctioneerAgent;
+use impresario_bot_chameleon::{ChameleonAgent, Params};
+use impresario_bot_planner::PlannerAgent;
+use impresario_bot_trader::TraderAgent;
+use impresario_engine::agent::Agent;
+use impresario_engine::rng::Rng;
+use impresario_engine::{Game, GameConfig};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};

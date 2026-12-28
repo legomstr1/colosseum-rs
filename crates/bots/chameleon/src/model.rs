@@ -2,7 +2,7 @@
 //! final-round event from a (possibly hypothetical) holding. The same model
 //! is applied to every seat, which is how chameleon reads its opponents.
 
-use colosseum_engine::{Asset, Assets, EventDef, Game, Phase, PlayerId};
+use impresario_engine::{Asset, Assets, EventDef, Game, Phase, PlayerId};
 
 /// Most programs tracked per holding (more are never reached in practice).
 pub const MAXP: usize = 16;

@@ -1,6 +1,6 @@
-use colosseum_bot_showman::ShowmanAgent;
-use colosseum_engine::agent::{Agent, GreedyAgent, RandomAgent};
-use colosseum_engine::{Action, Game, GameConfig};
+use impresario_bot_showman::ShowmanAgent;
+use impresario_engine::agent::{Agent, GreedyAgent, RandomAgent};
+use impresario_engine::{Action, Game, GameConfig};
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -48,7 +48,7 @@ fn main() {
                         }
                     })
                     .collect();
-                colosseum_engine::agent::play_out(&mut game, &mut agents);
+                impresario_engine::agent::play_out(&mut game, &mut agents);
                 if game.ranking()[0].0 == seat {
                     wins += 1.0;
                 }

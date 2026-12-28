@@ -8,9 +8,9 @@
 
 use crate::core::{Core, last_round};
 use crate::params::Params;
-use colosseum_engine::agent::Agent;
-use colosseum_engine::rng::Rng;
-use colosseum_engine::{Action, Game, Phase, PlayerId};
+use impresario_engine::agent::Agent;
+use impresario_engine::rng::Rng;
+use impresario_engine::{Action, Game, Phase, PlayerId};
 
 #[derive(Clone, Debug)]
 pub struct SearchConfig {
@@ -53,12 +53,12 @@ fn rollout_bot(name: &str, seed: u64, p: &Params) -> Box<dyn Agent + Send> {
         // A different strong bot per seat, so the search isn't tuned to one
         // style of opponent.
         "mixed" => match seed % 4 {
-            0 => Box::new(colosseum_bot_house::HouseAgent::new(seed)),
-            1 => Box::new(colosseum_bot_oracle::OracleAgent::new(seed)),
-            2 => Box::new(colosseum_bot_maestro::MaestroAgent::new(seed)),
-            _ => Box::new(colosseum_bot_chameleon::ChameleonAgent::new(seed)),
+            0 => Box::new(impresario_bot_house::HouseAgent::new(seed)),
+            1 => Box::new(impresario_bot_oracle::OracleAgent::new(seed)),
+            2 => Box::new(impresario_bot_maestro::MaestroAgent::new(seed)),
+            _ => Box::new(impresario_bot_chameleon::ChameleonAgent::new(seed)),
         },
-        _ => Box::new(colosseum_bot_house::HouseAgent::new(seed)),
+        _ => Box::new(impresario_bot_house::HouseAgent::new(seed)),
     }
 }
 

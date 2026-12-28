@@ -11,8 +11,8 @@ mod acquire;
 mod invest;
 mod produce;
 
-use colosseum_engine::agent::{Agent, GreedyAgent};
-use colosseum_engine::{Action, Game, Phase, PlayerId};
+use impresario_engine::agent::{Agent, GreedyAgent};
+use impresario_engine::{Action, Game, Phase, PlayerId};
 
 pub struct ShowmanAgent {
     inner: GreedyAgent,

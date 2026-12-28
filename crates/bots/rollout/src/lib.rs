@@ -13,10 +13,10 @@
 //! Everything is a function of the seed and the position, so results are
 //! reproducible.
 
-use colosseum_engine::agent::{Agent, GreedyAgent};
-use colosseum_engine::rng::Rng;
+use impresario_engine::agent::{Agent, GreedyAgent};
+use impresario_engine::rng::Rng;
 use std::collections::HashMap;
-use colosseum_engine::{Action, Game, Phase, PlayerId};
+use impresario_engine::{Action, Game, Phase, PlayerId};
 
 /// Default number of playouts spent on a searched decision.
 pub const DEFAULT_ROLLOUTS: usize = 24;
@@ -322,8 +322,8 @@ impl Agent for RolloutAgent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use colosseum_engine::GameConfig;
-    use colosseum_engine::agent::play_out;
+    use impresario_engine::GameConfig;
+    use impresario_engine::agent::play_out;
     use std::sync::Arc;
 
     #[test]

@@ -1,12 +1,12 @@
 //! Full games at 3, 4 and 5 players: every action the oracle returns must be
 //! legal (trade offers are checked with `is_legal`), and games must end.
 
-use colosseum_bot_auctioneer::AuctioneerAgent;
-use colosseum_bot_oracle::OracleAgent;
-use colosseum_bot_planner::PlannerAgent;
-use colosseum_bot_trader::TraderAgent;
-use colosseum_engine::agent::{Agent, GreedyAgent, RandomAgent};
-use colosseum_engine::{Action, Game, GameConfig};
+use impresario_bot_auctioneer::AuctioneerAgent;
+use impresario_bot_oracle::OracleAgent;
+use impresario_bot_planner::PlannerAgent;
+use impresario_bot_trader::TraderAgent;
+use impresario_engine::agent::{Agent, GreedyAgent, RandomAgent};
+use impresario_engine::{Action, Game, GameConfig};
 use std::sync::Arc;
 
 fn opponent(k: usize, seed: u64) -> Box<dyn Agent> {

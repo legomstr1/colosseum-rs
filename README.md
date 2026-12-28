@@ -1,12 +1,12 @@
-# colosseum-rs
+# Impresario
 
 A Rust implementation of the classic board game [Colosseum](https://boardgamegeek.com/boardgame/27746/colosseum) by Wolfgang Kramer and Markus Lübke, designed for building and testing AI agents.
 
 ## About
 
-In Colosseum, players take on the role of Roman impresarios, producing spectacular events in their arenas to attract the most spectators. This implementation faithfully recreates the 2007 Days of Wonder base game, providing a complete game engine for running matches programmatically.
+In Impresario, players take on the role of Roman impresarios, producing spectacular events in their arenas to attract the most spectators. This implementation faithfully recreates the 2007 Days of Wonder base game, providing a complete game engine for running matches programmatically.
 
-The primary goal of this project is to enable AI development and experimentation with the complex resource management, auction mechanics, and strategic planning that make Colosseum a compelling game.
+The primary goal of this project is to enable AI development and experimentation with the complex resource management, auction mechanics, and strategic planning that make Impresario a compelling game.
 
 ## Project Status
 
@@ -18,7 +18,7 @@ Current implementation status:
 - ✅ CLI for human play and bot simulations
 - ✅ Deterministic replay from a seed and action history, plus serializable game state
 - 📋 MCP / API layer (planned)
-- ✅ Browser GUI (`colosseum-web`), hotseat play against bots
+- ✅ Browser GUI (`impresario-web`), hotseat play against bots
 - 📋 Online play with others (planned)
 
 ## Features
@@ -36,13 +36,13 @@ git clone https://github.com/legomstr1/colosseum-rs.git
 cd colosseum-rs
 
 # You against two greedy bots (seats: human, greedy, random; 3-5 players)
-cargo run --release -p colosseum-cli -- play --players human,greedy,greedy
+cargo run --release -p impresario-cli -- play --players human,greedy,greedy
 
 # Bot-only simulation
-cargo run --release -p colosseum-cli -- sim --players greedy,random,random --games 500
+cargo run --release -p impresario-cli -- sim --players greedy,random,random --games 500
 
 # Browser GUI, then open http://127.0.0.1:8080
-cargo run --release -p colosseum-web
+cargo run --release -p impresario-web
 ```
 
 Pass `--seed N` to replay a game exactly. Pass `--data <dir>` to load a modified `game_config.yml`/`events.yml`.
@@ -52,8 +52,8 @@ Pass `--seed N` to replay a game exactly. Pass `--data <dir>` to load a modified
 The engine is a reducer over plain data. At every decision point it gives you the legal actions, so an agent only has to choose one:
 
 ```rust
-use colosseum_engine::agent::{play_out, Agent, GreedyAgent};
-use colosseum_engine::{Action, Game, GameConfig};
+use impresario_engine::agent::{play_out, Agent, GreedyAgent};
+use impresario_engine::{Action, Game, GameConfig};
 use std::sync::Arc;
 
 struct MyAI;
@@ -77,7 +77,7 @@ Trade offers are open-ended, so `legal_actions()` doesn't list them. Build a `Pr
 
 ## Game Overview
 
-Colosseum is played over 5 rounds, with each round consisting of multiple phases:
+Impresario is played over 5 rounds, with each round consisting of multiple phases:
 
 1. **Investing** - Buy a new event program, expand the arena, purchase a season ticket, or construct an Emperor's loge
 2. **Acquiring Event Asset Tokens** - Bid on batches of assets
@@ -127,11 +127,11 @@ colosseum-rs/
 │   ├── game_config.yml   # Every rule constant: costs, supplies, bonuses, board, dice
 │   └── events.yml        # The 30 event program cards
 └── crates/
-    ├── colosseum-engine/ # Library: state, actions, rules reducer, agents
+    ├── impresario-engine/  # Library: state, actions, rules reducer, agents
     │   ├── src/game/     # One module per phase (legal actions + effects)
     │   └── tests/        # Full bot games, invariants, replay, scoring
-    ├── colosseum-cli/    # `colosseum` binary: play and sim
-    └── colosseum-web/    # `colosseum-web` binary: JSON API + browser page in static/
+    ├── impresario-cli/    # `impresario` binary: play and sim
+    └── impresario-web/    # `impresario-web` binary: JSON API + browser page in static/
 ```
 
 ## Contributing

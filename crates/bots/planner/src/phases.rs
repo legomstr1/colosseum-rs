@@ -2,7 +2,7 @@
 
 use crate::PlannerAgent;
 use crate::model::{Hyp, Model, Timing};
-use colosseum_engine::{Acquiring, Action, Asset, Assets, DieFace, Offer, Producing, Side, TradeTerms};
+use impresario_engine::{Acquiring, Action, Asset, Assets, DieFace, Offer, Producing, Side, TradeTerms};
 
 const EPS: f64 = 0.05;
 

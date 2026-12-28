@@ -2,7 +2,7 @@
 //! actually aiming at (the best feasible estimate, not just the biggest).
 
 use crate::invest::{Hyp, estimate};
-use colosseum_engine::{Action, Asset, Assets, Game, Phase, PlayerId};
+use impresario_engine::{Action, Asset, Assets, Game, Phase, PlayerId};
 
 fn env_f(name: &str, default: f64) -> f64 {
     std::env::var(name).ok().and_then(|s| s.parse().ok()).unwrap_or(default)

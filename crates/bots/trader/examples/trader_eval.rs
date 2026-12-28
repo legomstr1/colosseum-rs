@@ -1,11 +1,11 @@
 //! Plays the trader against the baseline bots and reports win rates, trades
 //! per game and time per decision.
 //!
-//! `cargo run --release -p colosseum-bot-trader --example trader_eval [games_per_cell]`
+//! `cargo run --release -p impresario-bot-trader --example trader_eval [games_per_cell]`
 
-use colosseum_bot_trader::TraderAgent;
-use colosseum_engine::agent::{Agent, GreedyAgent, RandomAgent};
-use colosseum_engine::{Action, Game, GameConfig};
+use impresario_bot_trader::TraderAgent;
+use impresario_engine::agent::{Agent, GreedyAgent, RandomAgent};
+use impresario_engine::{Action, Game, GameConfig};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;

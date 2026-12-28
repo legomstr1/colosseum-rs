@@ -1,8 +1,8 @@
 //! Acquiring decisions taken from real games.
 
-use colosseum_bot_tuned_1::Tuned1Agent;
-use colosseum_engine::agent::Agent;
-use colosseum_engine::{Action, Game, GameConfig};
+use impresario_bot_tuned_1::Tuned1Agent;
+use impresario_engine::agent::Agent;
+use impresario_engine::{Action, Game, GameConfig};
 use std::sync::Arc;
 
 /// Final round, game 86dd16686c94cb4d: P3 was outbid for the market it

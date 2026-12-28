@@ -1,4 +1,4 @@
-//! Chameleon: an opponent-aware, adaptive Colosseum player.
+//! Chameleon: an opponent-aware, adaptive Impresario player.
 //!
 //! Every seat's holding is valued with one projection of its final-round
 //! event (`model`). Chameleon applies that projection to its opponents to
@@ -16,8 +16,8 @@
 mod model;
 mod produce;
 
-use colosseum_engine::agent::Agent;
-use colosseum_engine::{Action, Asset, Assets, Game, Phase, PlayerId, Side, TradeTerms};
+use impresario_engine::agent::Agent;
+use impresario_engine::{Action, Asset, Assets, Game, Phase, PlayerId, Side, TradeTerms};
 use model::{Hyp, Model, Req, Timing, build_reqs, threat_weights};
 
 pub use model::Params;
@@ -348,7 +348,7 @@ impl ChameleonAgent {
         }
     }
 
-    fn respond(&mut self, m: &Model, me: PlayerId, legal: &[Action], o: &colosseum_engine::Offer, counters: &[u32]) -> Action {
+    fn respond(&mut self, m: &Model, me: PlayerId, legal: &[Action], o: &impresario_engine::Offer, counters: &[u32]) -> Action {
         if !legal.contains(&Action::AcceptTrade) {
             return Action::RejectTrade;
         }
@@ -659,8 +659,8 @@ impl Agent for ChameleonAgent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use colosseum_engine::GameConfig;
-    use colosseum_engine::agent::{GreedyAgent, RandomAgent};
+    use impresario_engine::GameConfig;
+    use impresario_engine::agent::{GreedyAgent, RandomAgent};
     use std::sync::Arc;
 
     fn play(n: usize, seed: u64, mixed: bool) -> Game {

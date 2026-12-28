@@ -1,7 +1,7 @@
 //! Pricing and building trade offers.
 
 use crate::value::{StarSet, Weights, star_holder, stars_now, worth, worth_now};
-use colosseum_engine::{Action, Asset, Assets, Game, PlayerId, TradeTerms};
+use impresario_engine::{Action, Asset, Assets, Game, PlayerId, TradeTerms};
 
 /// How much a rival's gain counts against my own when judging a trade.
 pub fn rho() -> f64 {

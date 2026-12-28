@@ -6,8 +6,8 @@
 
 mod value;
 
-use colosseum_engine::agent::Agent;
-use colosseum_engine::{Action, Asset, Game, Phase, PlayerId, Side};
+use impresario_engine::agent::Agent;
+use impresario_engine::{Action, Asset, Game, Phase, PlayerId, Side};
 use value::{Eval, Hyp};
 
 pub use value::Params;
@@ -16,7 +16,7 @@ pub use value::Params;
 struct DiceState<'a> {
     game: &'a Game,
     me: PlayerId,
-    pr: &'a colosseum_engine::Producing,
+    pr: &'a impresario_engine::Producing,
     pos: Vec<u8>,
     used: Vec<bool>,
     moved: Vec<usize>,
@@ -258,7 +258,7 @@ impl AuctioneerAgent {
                 if surplus <= 0.0 {
                     continue;
                 }
-                let mut terms = colosseum_engine::TradeTerms {
+                let mut terms = impresario_engine::TradeTerms {
                     give_coins: price,
                     ..Default::default()
                 };
@@ -340,7 +340,7 @@ impl AuctioneerAgent {
         let mut best = f64::NEG_INFINITY;
         let mut best_a: Option<Action> = None;
         let mut candidates: Vec<(Action, Vec<usize>)> = Vec::new();
-        let mut seen: Vec<&colosseum_engine::DieFace> = Vec::new();
+        let mut seen: Vec<&impresario_engine::DieFace> = Vec::new();
         for (die, face) in st.pr.dice.iter().enumerate() {
             if st.used[die] || seen.contains(&face) {
                 continue;
@@ -475,7 +475,7 @@ impl AuctioneerAgent {
     }
 
     /// Cheapest token to throw away after producing with `used`.
-    fn discard_loss(&self, game: &Game, me: PlayerId, ev: &Eval, used: &colosseum_engine::Assets) -> f64 {
+    fn discard_loss(&self, game: &Game, me: PlayerId, ev: &Eval, used: &impresario_engine::Assets) -> f64 {
         let h = Hyp::of(game.player(me));
         let base = ev.potential(me, &h);
         used.iter()
@@ -551,8 +551,8 @@ impl Agent for AuctioneerAgent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use colosseum_engine::agent::{play_out, GreedyAgent, RandomAgent};
-    use colosseum_engine::GameConfig;
+    use impresario_engine::agent::{play_out, GreedyAgent, RandomAgent};
+    use impresario_engine::GameConfig;
     use std::sync::Arc;
 
     #[test]

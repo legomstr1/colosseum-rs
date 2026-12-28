@@ -1,9 +1,9 @@
 //! Live-input plays only legal moves and finishes games, alone and with
 //! search, at every table size, and its money trades go through.
 
-use colosseum_bot_live_input::{CoreAgent, LiveInputAgent, Params, SearchConfig};
-use colosseum_engine::agent::{Agent, play_out};
-use colosseum_engine::{Game, GameConfig};
+use impresario_bot_live_input::{CoreAgent, LiveInputAgent, Params, SearchConfig};
+use impresario_engine::agent::{Agent, play_out};
+use impresario_engine::{Game, GameConfig};
 use std::sync::Arc;
 
 #[test]
@@ -17,7 +17,7 @@ fn core_plays_legal_games() {
                     if i % 2 == 0 {
                         Box::new(CoreAgent::new(seed + i as u64))
                     } else {
-                        Box::new(colosseum_bot_house::HouseAgent::new(seed + i as u64))
+                        Box::new(impresario_bot_house::HouseAgent::new(seed + i as u64))
                     }
                 })
                 .collect();

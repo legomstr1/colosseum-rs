@@ -1,7 +1,7 @@
 //! Sweep harness: plays each variant on the same game seeds (common random
 //! numbers) against a fixed field and reports win rate, placement and score.
 //!
-//! cargo run --release -p colosseum-bot-live-input --example sweep -- \
+//! cargo run --release -p impresario-bot-live-input --example sweep -- \
 //!     --games 4000 --sizes 4 --field house --seats 1 \
 //!     --variants "house;core;core{plan=TEPE}"
 //!
@@ -10,10 +10,10 @@
 //! heuristic). `--field` is a list of specs separated by `|`; opponents are
 //! drawn from it per seat.
 
-use colosseum_bot_live_input::{CoreAgent, LiveInputAgent, Params, SearchConfig};
-use colosseum_engine::agent::Agent;
-use colosseum_engine::rng::Rng;
-use colosseum_engine::{Game, GameConfig};
+use impresario_bot_live_input::{CoreAgent, LiveInputAgent, Params, SearchConfig};
+use impresario_engine::agent::Agent;
+use impresario_engine::rng::Rng;
+use impresario_engine::{Game, GameConfig};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -29,27 +29,27 @@ fn make(spec: &str, seed: u64) -> Box<dyn Agent> {
     let (s_over, p_over): (Vec<&str>, Vec<&str>) = over.split(',').filter(|s| !s.is_empty()).partition(|s| s.starts_with("s."));
     let params = || Params::default().with_overrides(&p_over.join(",")).unwrap_or_else(|e| panic!("{spec}: {e}"));
     match kind {
-        "house" => Box::new(colosseum_bot_house::HouseAgent::new(seed)),
-        "search" => Box::new(colosseum_bot_search::SearchAgent::new(seed)),
-        "oracle" => Box::new(colosseum_bot_oracle::OracleAgent::new(seed)),
-        "maestro" => Box::new(colosseum_bot_maestro::MaestroAgent::new(seed)),
-        "chameleon" => Box::new(colosseum_bot_chameleon::ChameleonAgent::new(seed)),
-        "trader" => Box::new(colosseum_bot_trader::TraderAgent::new(seed)),
-        "planner" => Box::new(colosseum_bot_planner::PlannerAgent::new(seed)),
-        "showman" => Box::new(colosseum_bot_showman::ShowmanAgent::new(seed)),
-        "auctioneer" => Box::new(colosseum_bot_auctioneer::AuctioneerAgent::new(seed)),
+        "house" => Box::new(impresario_bot_house::HouseAgent::new(seed)),
+        "search" => Box::new(impresario_bot_search::SearchAgent::new(seed)),
+        "oracle" => Box::new(impresario_bot_oracle::OracleAgent::new(seed)),
+        "maestro" => Box::new(impresario_bot_maestro::MaestroAgent::new(seed)),
+        "chameleon" => Box::new(impresario_bot_chameleon::ChameleonAgent::new(seed)),
+        "trader" => Box::new(impresario_bot_trader::TraderAgent::new(seed)),
+        "planner" => Box::new(impresario_bot_planner::PlannerAgent::new(seed)),
+        "showman" => Box::new(impresario_bot_showman::ShowmanAgent::new(seed)),
+        "auctioneer" => Box::new(impresario_bot_auctioneer::AuctioneerAgent::new(seed)),
         "core" => Box::new(CoreAgent::with_params(seed, params())),
         "t1" => {
-            let p = colosseum_bot_tuned_1::Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
-            Box::new(colosseum_bot_tuned_1::Tuned1Agent::with_params(seed, p))
+            let p = impresario_bot_tuned_1::Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
+            Box::new(impresario_bot_tuned_1::Tuned1Agent::with_params(seed, p))
         }
         "t2" => {
-            let p = colosseum_bot_tuned_2::Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
-            Box::new(colosseum_bot_tuned_2::Tuned2Agent::with_params(seed, p))
+            let p = impresario_bot_tuned_2::Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
+            Box::new(impresario_bot_tuned_2::Tuned2Agent::with_params(seed, p))
         }
         "ie" => {
-            let p = colosseum_bot_int_event::Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
-            Box::new(colosseum_bot_int_event::IntEventAgent::with_params(seed, p))
+            let p = impresario_bot_int_event::Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
+            Box::new(impresario_bot_int_event::IntEventAgent::with_params(seed, p))
         }
         "li" => {
             let mut cfg = SearchConfig::default();
@@ -123,8 +123,8 @@ fn main() {
                 while let Some(p) = game.current_player() {
                     let legal = game.legal_actions();
                     let a = agents[p.0].choose_action(&game, &legal);
-                    if a == colosseum_engine::Action::AcceptTrade
-                        && let colosseum_engine::Phase::Trading { offer: Some(o), .. } = game.phase()
+                    if a == impresario_engine::Action::AcceptTrade
+                        && let impresario_engine::Phase::Trading { offer: Some(o), .. } = game.phase()
                     {
                         let money = o.terms.give_coins > 0 || o.terms.receive_coins > 0;
                         TRADES.fetch_add(1, Ordering::Relaxed);
