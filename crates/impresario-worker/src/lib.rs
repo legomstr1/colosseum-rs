@@ -62,12 +62,20 @@ struct Meta {
     /// When the game was created (ms since 1970).
     #[serde(default)]
     started: f64,
+    /// Still in the waiting room: seats can change and no moves are taken.
+    /// Games made before the waiting room existed have no such field and
+    /// are already being played.
+    #[serde(default)]
+    lobby: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Claim {
     name: String,
     token: String,
+    /// When the seat was taken (ms). The longest-seated player hosts.
+    #[serde(default)]
+    since: f64,
 }
 
 /// What a WebSocket is, kept on the socket so it survives hibernation.
@@ -76,6 +84,9 @@ struct Attachment {
     seat: Option<usize>,
     /// When it joined (ms), to pick the bot runner.
     joined: f64,
+    /// Whether it has sent `join`, so its seat (or lack of one) is known.
+    #[serde(default)]
+    ready: bool,
 }
 
 #[derive(Deserialize)]
@@ -90,7 +101,26 @@ enum ClientMsg {
     Action {
         index: usize,
         action: Action,
+        /// Sent for a bot, not the player: dropped quietly if it's too late.
+        #[serde(default)]
+        bot: bool,
     },
+    /// Waiting room only: give up this socket's seat.
+    Stand {},
+    /// Waiting room, host only: open a seat to people or give it to a bot.
+    SetSeat {
+        seat: usize,
+        kind: String,
+    },
+    /// Waiting room, host only.
+    AddSeat {},
+    /// Waiting room, host only.
+    RemoveSeat {
+        seat: usize,
+    },
+    /// Waiting room, host only: begin play. A bot plays each open seat
+    /// until someone takes it.
+    Start {},
 }
 
 #[derive(Serialize)]
@@ -101,6 +131,14 @@ enum ServerMsg<'a> {
         seed: u64,
         history: &'a [Action],
         names: Vec<String>,
+        you: You,
+    },
+    /// The waiting room, on every change to it.
+    Lobby {
+        seats: &'a [String],
+        names: Vec<String>,
+        connected: Vec<bool>,
+        host: Option<usize>,
         you: You,
     },
     Seats {
@@ -294,6 +332,7 @@ async fn games(mut req: Request, env: Env) -> Result<Response> {
             seed,
             code: code.clone(),
             started: now(),
+            lobby: true,
         };
         let mut init = RequestInit::new();
         init.with_method(Method::Post)
@@ -323,10 +362,7 @@ fn json_error(status: u16, message: &str) -> Result<Response> {
 }
 
 fn check_seats(seats: &[String]) -> std::result::Result<(), String> {
-    let config = GameConfig::embedded();
-    if !config.rules.starting_positions.contains_key(&seats.len()) {
-        return Err(format!("{} players isn't supported", seats.len()));
-    }
+    check_seat_count(seats.len())?;
     if let Some(k) = seats
         .iter()
         .find(|k| *k != HUMAN && !BOT_KINDS.contains(&k.as_str()))
@@ -337,6 +373,23 @@ fn check_seats(seats: &[String]) -> std::result::Result<(), String> {
         return Err("an online game needs a human seat".into());
     }
     Ok(())
+}
+
+fn check_seat_count(n: usize) -> std::result::Result<(), String> {
+    let config = GameConfig::embedded();
+    if !config.rules.starting_positions.contains_key(&n) {
+        return Err(format!("{n} players isn't supported"));
+    }
+    Ok(())
+}
+
+fn new_game(meta: &Meta) -> Result<Game> {
+    Game::new(
+        Arc::new(GameConfig::embedded()),
+        meta.seats.len(),
+        meta.seed,
+    )
+    .map_err(|e| Error::RustError(e.to_string()))
 }
 
 /// The game in memory, rebuilt from storage after the object wakes.
@@ -359,10 +412,68 @@ struct ArchivedRow {
     started_at: f64,
 }
 
+enum SeatEdit {
+    Add,
+    Set(usize, String),
+    Remove(usize),
+}
+
 impl Loaded {
     /// Whether the seat's moves come from the bot runner.
     fn bot_plays(&self, seat: usize) -> bool {
         self.meta.seats[seat] != HUMAN || self.stand_in[seat]
+    }
+
+    /// What a browser holding `seat` is told about itself.
+    fn you(&self, seat: Option<usize>) -> You {
+        You {
+            seat,
+            token: seat.and_then(|s| self.claims[s].as_ref().map(|c| c.token.clone())),
+        }
+    }
+
+    /// Who runs the waiting room: the connected player seated longest.
+    fn host(&self, connected: &[bool]) -> Option<usize> {
+        self.claims
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| connected[i])
+            .filter_map(|(i, c)| c.as_ref().map(|c| (i, c.since)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+
+    /// Applies a host's change to the waiting room's seats.
+    fn edit_seats(&mut self, edit: SeatEdit, connected: &[bool]) -> std::result::Result<(), String> {
+        let n = self.meta.seats.len();
+        match edit {
+            SeatEdit::Add => {
+                check_seat_count(n + 1)?;
+                self.meta.seats.push(HUMAN.into());
+                self.claims.push(None);
+                self.stand_in.push(false);
+            }
+            SeatEdit::Set(s, _) | SeatEdit::Remove(s) if s >= n => {
+                return Err("no such seat".into());
+            }
+            SeatEdit::Set(s, _) | SeatEdit::Remove(s) if connected[s] => {
+                return Err("someone is sitting there".into());
+            }
+            SeatEdit::Set(s, kind) => {
+                if kind != HUMAN && !BOT_KINDS.contains(&kind.as_str()) {
+                    return Err(format!("seat kind {kind} isn't available online"));
+                }
+                self.meta.seats[s] = kind;
+                self.claims[s] = None;
+            }
+            SeatEdit::Remove(s) => {
+                check_seat_count(n - 1)?;
+                self.meta.seats.remove(s);
+                self.claims.remove(s);
+                self.stand_in.remove(s);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -436,6 +547,7 @@ impl DurableObject for GameRoom {
         pair.server.serialize_attachment(Attachment {
             seat: None,
             joined: now(),
+            ready: false,
         })?;
         Response::from_websocket(pair.client)
     }
@@ -453,7 +565,18 @@ impl DurableObject for GameRoom {
         }
         match serde_json::from_str::<ClientMsg>(&text) {
             Ok(ClientMsg::Join { name, seat, token }) => self.join(&ws, name, seat, token).await,
-            Ok(ClientMsg::Action { index, action }) => self.action(&ws, index, action).await,
+            Ok(ClientMsg::Action { index, action, bot }) => {
+                self.action(&ws, index, action, bot).await
+            }
+            Ok(ClientMsg::Stand {}) => self.stand(&ws).await,
+            Ok(ClientMsg::AddSeat {}) => self.edit_seats(&ws, SeatEdit::Add).await,
+            Ok(ClientMsg::SetSeat { seat, kind }) => {
+                self.edit_seats(&ws, SeatEdit::Set(seat, kind)).await
+            }
+            Ok(ClientMsg::RemoveSeat { seat }) => {
+                self.edit_seats(&ws, SeatEdit::Remove(seat)).await
+            }
+            Ok(ClientMsg::Start {}) => self.start(&ws).await,
             Err(e) => send(&ws, &error(&format!("bad message: {e}"))),
         }
     }
@@ -490,6 +613,7 @@ fn attachment(ws: &WebSocket) -> Attachment {
         .unwrap_or(Attachment {
             seat: None,
             joined: f64::MAX,
+            ready: false,
         })
 }
 
@@ -499,6 +623,7 @@ impl GameRoom {
         ws.serialize_attachment(Attachment {
             seat: None,
             joined: f64::MAX,
+            ready: false,
         })?;
         if self.load().await? {
             self.broadcast_seats(Some(ws))?;
@@ -525,7 +650,7 @@ impl GameRoom {
     /// bot standing in yet.
     fn waiting_seat(&self, skip: Option<&WebSocket>) -> Option<usize> {
         let guard = self.loaded.borrow();
-        let l = guard.as_ref()?;
+        let l = guard.as_ref().filter(|l| !l.meta.lobby)?;
         let p = l.game.current_player()?.0;
         let connected = self.connected(l.meta.seats.len(), skip);
         (!l.bot_plays(p) && !connected[p]).then_some(p)
@@ -574,12 +699,7 @@ impl GameRoom {
         let moves = storage
             .list_with_options(ListOptions::new().prefix("h"))
             .await?;
-        let mut game = Game::new(
-            Arc::new(GameConfig::embedded()),
-            meta.seats.len(),
-            meta.seed,
-        )
-        .map_err(|e| Error::RustError(e.to_string()))?;
+        let mut game = new_game(&meta)?;
         for value in moves.values() {
             let action: Action = serde_wasm_bindgen::from_value(value?)?;
             game.apply(action)
@@ -636,6 +756,7 @@ impl GameRoom {
             .into_iter()
             .map(|name| {
                 (!name.is_empty()).then(|| Claim {
+                    since: 0.0,
                     name,
                     token: String::new(),
                 })
@@ -643,6 +764,7 @@ impl GameRoom {
             .collect();
         self.install(Loaded {
             meta: Meta {
+                lobby: false,
                 seats,
                 seed: row.seed as u64,
                 code: code.to_string(),
@@ -681,12 +803,23 @@ impl GameRoom {
             }
             let scores: Vec<u32> = l.game.players().iter().map(|p| p.best_score).collect();
             let ranking: Vec<usize> = l.game.ranking().iter().map(|p| p.0).collect();
+            // A seat nobody ever took was played by a bot.
+            let seats: Vec<&str> = l
+                .meta
+                .seats
+                .iter()
+                .zip(&l.claims)
+                .map(|(k, c)| match c {
+                    None if k == HUMAN => BOT_KINDS[0],
+                    _ => k.as_str(),
+                })
+                .collect();
             let values = vec![
                 JsValue::from_str(&code),
                 JsValue::from_f64(l.meta.started),
                 JsValue::from_f64(now()),
                 JsValue::from_f64(l.meta.seed as f64),
-                JsValue::from_str(&serde_json::to_string(&l.meta.seats)?),
+                JsValue::from_str(&serde_json::to_string(&seats)?),
                 JsValue::from_str(&serde_json::to_string(&Self::names(l))?),
                 JsValue::from_str(&serde_json::to_string(&scores)?),
                 JsValue::from_str(&serde_json::to_string(&ranking)?),
@@ -738,6 +871,11 @@ impl GameRoom {
             .meta
             .seats
             .len();
+        if let (Some(from), Some(to)) = (attachment(ws).seat, seat)
+            && self.in_lobby()
+        {
+            return self.change_seat(ws, from, to, name).await;
+        }
         // A seat can be taken over while nobody holds it (this socket aside).
         let connected = self.connected(n, Some(ws));
         let (you, claims, stand_in) = {
@@ -777,6 +915,7 @@ impl GameRoom {
                 l.claims[s] = Some(Claim {
                     name,
                     token: token.clone(),
+                    since: now(),
                 });
                 You {
                     seat: Some(s),
@@ -804,8 +943,9 @@ impl GameRoom {
         }
         let mut att = attachment(ws);
         att.seat = you.seat;
+        att.ready = true;
         ws.serialize_attachment(&att)?;
-        {
+        if !self.in_lobby() {
             let guard = self.loaded.borrow();
             let l = guard.as_ref().expect("loaded");
             send(
@@ -823,6 +963,173 @@ impl GameRoom {
         self.update_alarm(None).await
     }
 
+    fn in_lobby(&self) -> bool {
+        self.loaded.borrow().as_ref().is_some_and(|l| l.meta.lobby)
+    }
+
+    /// Stores the waiting room and shows it to everyone.
+    async fn save_lobby(&self) -> Result<()> {
+        let (meta, claims) = {
+            let guard = self.loaded.borrow();
+            let l = guard.as_ref().expect("loaded");
+            (l.meta.clone(), l.claims.clone())
+        };
+        let storage = self.state.storage();
+        storage.put("meta", &meta).await?;
+        storage.put("claims", &claims).await?;
+        self.broadcast_seats(None)
+    }
+
+    /// Renumbers the seat each socket holds.
+    fn reseat(&self, f: impl Fn(usize) -> Option<usize>) -> Result<()> {
+        for w in self.state.get_websockets() {
+            let mut a = attachment(&w);
+            if let Some(s) = a.seat {
+                a.seat = f(s);
+                w.serialize_attachment(&a)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Moves a seated player to another seat in the waiting room.
+    async fn change_seat(
+        &self,
+        ws: &WebSocket,
+        from: usize,
+        to: usize,
+        name: String,
+    ) -> Result<()> {
+        {
+            let mut guard = self.loaded.borrow_mut();
+            let l = guard.as_mut().expect("loaded");
+            let open = l.meta.seats.get(to).is_some_and(|k| k == HUMAN) && l.claims[to].is_none();
+            if from != to && !open {
+                return send(ws, &error("that seat isn't open"));
+            }
+            let mut claim = l.claims[from].take();
+            if let Some(c) = claim.as_mut().filter(|_| !name.is_empty()) {
+                c.name = name;
+            }
+            l.claims[to] = claim;
+        }
+        self.reseat(|s| Some(if s == from { to } else { s }))?;
+        self.save_lobby().await
+    }
+
+    async fn stand(&self, ws: &WebSocket) -> Result<()> {
+        let Some(seat) = attachment(ws).seat else {
+            return Ok(());
+        };
+        if !self.in_lobby() {
+            return send(ws, &error("the game has started"));
+        }
+        if let Some(l) = self.loaded.borrow_mut().as_mut() {
+            l.claims[seat] = None;
+        }
+        self.reseat(|s| (s != seat).then_some(s))?;
+        self.save_lobby().await
+    }
+
+    /// Why this socket can't run the waiting room, if it can't.
+    fn host_error(&self, ws: &WebSocket) -> Option<&'static str> {
+        let guard = self.loaded.borrow();
+        let l = guard.as_ref().expect("loaded");
+        if !l.meta.lobby {
+            return Some("the game has started");
+        }
+        let host = l.host(&self.connected(l.meta.seats.len(), None));
+        (host.is_none() || attachment(ws).seat != host).then_some("only the host can do that")
+    }
+
+    async fn edit_seats(&self, ws: &WebSocket, edit: SeatEdit) -> Result<()> {
+        if let Some(e) = self.host_error(ws) {
+            return send(ws, &error(e));
+        }
+        let removed = match edit {
+            SeatEdit::Remove(s) => Some(s),
+            _ => None,
+        };
+        let result = {
+            let mut guard = self.loaded.borrow_mut();
+            let l = guard.as_mut().expect("loaded");
+            let connected = self.connected(l.meta.seats.len(), None);
+            l.edit_seats(edit, &connected)
+        };
+        if let Err(e) = result {
+            return send(ws, &error(&e));
+        }
+        if let Some(r) = removed {
+            self.reseat(|s| Some(if s > r { s - 1 } else { s }))?;
+        }
+        self.save_lobby().await
+    }
+
+    async fn start(&self, ws: &WebSocket) -> Result<()> {
+        if let Some(e) = self.host_error(ws) {
+            return send(ws, &error(e));
+        }
+        let (meta, stand_in) = {
+            let mut guard = self.loaded.borrow_mut();
+            let l = guard.as_mut().expect("loaded");
+            // The seat count may have changed since the game was set up.
+            l.game = new_game(&l.meta)?;
+            l.meta.lobby = false;
+            l.meta.started = now();
+            l.stand_in = l
+                .meta
+                .seats
+                .iter()
+                .zip(&l.claims)
+                .map(|(k, c)| k == HUMAN && c.is_none())
+                .collect();
+            (l.meta.clone(), l.stand_in.clone())
+        };
+        let storage = self.state.storage();
+        storage.put("stand_in", &stand_in).await?;
+        storage.put("meta", &meta).await?;
+        {
+            let guard = self.loaded.borrow();
+            let l = guard.as_ref().expect("loaded");
+            for w in self.state.get_websockets() {
+                let a = attachment(&w);
+                if a.ready {
+                    let hello = ServerMsg::Hello {
+                        seats: &l.meta.seats,
+                        seed: l.meta.seed,
+                        history: l.game.history(),
+                        names: Self::names(l),
+                        you: l.you(a.seat),
+                    };
+                    let _ = send(&w, &hello);
+                }
+            }
+        }
+        self.broadcast_seats(None)?;
+        self.update_alarm(None).await
+    }
+
+    fn broadcast_lobby(&self, skip: Option<&WebSocket>) -> Result<()> {
+        let guard = self.loaded.borrow();
+        let l = guard.as_ref().expect("loaded");
+        let connected = self.connected(l.meta.seats.len(), skip);
+        for w in self.state.get_websockets() {
+            let a = attachment(&w);
+            if !a.ready || skip.is_some_and(|s| s == &w) {
+                continue;
+            }
+            let msg = ServerMsg::Lobby {
+                seats: &l.meta.seats,
+                names: Self::names(l),
+                connected: connected.clone(),
+                host: l.host(&connected),
+                you: l.you(a.seat),
+            };
+            let _ = send(&w, &msg);
+        }
+        Ok(())
+    }
+
     /// The socket that plays the bots: the earliest joined one with a seat.
     fn bot_runner(&self, skip: Option<&WebSocket>) -> Option<(WebSocket, usize)> {
         self.state
@@ -838,6 +1145,9 @@ impl GameRoom {
     }
 
     fn broadcast_seats(&self, skip: Option<&WebSocket>) -> Result<()> {
+        if self.in_lobby() {
+            return self.broadcast_lobby(skip);
+        }
         let sockets: Vec<WebSocket> = self
             .state
             .get_websockets()
@@ -862,23 +1172,37 @@ impl GameRoom {
         Ok(())
     }
 
-    async fn action(&self, ws: &WebSocket, index: usize, action: Action) -> Result<()> {
+    async fn action(
+        &self,
+        ws: &WebSocket,
+        index: usize,
+        action: Action,
+        bot: bool,
+    ) -> Result<()> {
         let Some(seat) = attachment(ws).seat else {
             return send(ws, &error("join a seat to play"));
         };
-        let is_runner = self.bot_runner(None).is_some_and(|(w, _)| &w == ws);
+        if self.in_lobby() {
+            return send(ws, &error("the game hasn't started"));
+        }
         let result = {
             let mut guard = self.loaded.borrow_mut();
             let l = guard.as_mut().expect("loaded");
             let len = l.game.history().len();
-            match l.game.current_player() {
+            let current = l.game.current_player();
+            // Someone else sent this bot's move first, or its player is back.
+            if bot && (index != len || current.is_none_or(|p| !l.bot_plays(p.0))) {
+                return Ok(());
+            }
+            match current {
                 _ if index != len => Err(format!(
                     "out of date: move {index} sent, the game is at move {len}"
                 )),
                 None => Err("the game is over".to_string()),
                 Some(p) => {
-                    let bot_seat = l.bot_plays(p.0);
-                    if p.0 != seat && !(bot_seat && is_runner) {
+                    // Any player's browser may move the bots, so a sleeping
+                    // bot runner doesn't hold up the game.
+                    if p.0 != seat && !l.bot_plays(p.0) {
                         Err("it isn't your turn".to_string())
                     } else {
                         l.game
@@ -950,6 +1274,64 @@ impl DurableObject for LoginLimiter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lobby(seats: &[&str]) -> Loaded {
+        let meta = Meta {
+            seats: seats.iter().map(|s| s.to_string()).collect(),
+            seed: 1,
+            code: "ABC123".into(),
+            started: 0.0,
+            lobby: true,
+        };
+        Loaded {
+            game: new_game(&meta).unwrap(),
+            claims: vec![None; meta.seats.len()],
+            stand_in: vec![false; meta.seats.len()],
+            meta,
+            archived: false,
+        }
+    }
+
+    fn claim(name: &str, since: f64) -> Option<Claim> {
+        Some(Claim {
+            name: name.into(),
+            token: name.into(),
+            since,
+        })
+    }
+
+    #[test]
+    fn host_edits_seats() {
+        let mut l = lobby(&[HUMAN, HUMAN, HUMAN]);
+        l.claims = vec![claim("Ann", 2.0), None, claim("Bo", 1.0)];
+        assert_eq!(l.host(&[true, false, true]), Some(2), "seated longest");
+        assert_eq!(l.host(&[true, false, false]), Some(0), "Bo is away");
+        assert_eq!(l.host(&[false; 3]), None);
+
+        let here = [true, false, true];
+        assert!(l.edit_seats(SeatEdit::Remove(1), &here).is_err(), "3 is the fewest");
+        l.edit_seats(SeatEdit::Add, &here).unwrap();
+        l.edit_seats(SeatEdit::Add, &[true, false, true, false]).unwrap();
+        let here = [true, false, true, false, false];
+        assert!(l.edit_seats(SeatEdit::Add, &here).is_err(), "5 is the most");
+        assert!(l.edit_seats(SeatEdit::Remove(0), &here).is_err(), "Ann is there");
+        assert!(l.edit_seats(SeatEdit::Set(9, HUMAN.into()), &here).is_err());
+        assert!(l.edit_seats(SeatEdit::Set(1, "house".into()), &here).is_err());
+        l.edit_seats(SeatEdit::Set(3, BOT_KINDS[0].into()), &here).unwrap();
+        l.edit_seats(SeatEdit::Remove(1), &here).unwrap();
+        assert_eq!(l.meta.seats, [HUMAN, HUMAN, BOT_KINDS[0], HUMAN]);
+        assert_eq!(l.claims[1].as_ref().unwrap().name, "Bo", "claims shift along");
+        assert_eq!((l.claims.len(), l.stand_in.len()), (4, 4));
+    }
+
+    #[test]
+    fn games_from_before_the_waiting_room_are_already_playing() {
+        let meta: Meta =
+            serde_json::from_str(r#"{"seats":["human"],"seed":1,"code":"A","started":0}"#).unwrap();
+        assert!(!meta.lobby);
+        let c: Claim = serde_json::from_str(r#"{"name":"Ann","token":"t"}"#).unwrap();
+        assert_eq!(c.since, 0.0);
+    }
 
     #[test]
     fn cookies() {

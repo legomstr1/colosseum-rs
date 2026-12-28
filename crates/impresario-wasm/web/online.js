@@ -9,6 +9,11 @@
 import { OnlineClient } from './pkg/impresario_wasm.js';
 
 const TOKEN = (code) => `impresario.online.${code}`;
+// Set by app.js to the code of a game this tab has just created.
+const SIT = 'impresario.sit';
+// How long the other players' browsers give the bot runner's before they
+// send a bot's move themselves (a phone that went to sleep stays connected).
+const BOT_BACKUP_MS = 5000;
 
 function read(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -36,11 +41,13 @@ export function startOnline(code, local) {
 
   const o = {
     code,
-    state: 'connecting', // connecting | login | join | playing | missing
+    state: 'connecting', // connecting | login | lobby | join | playing | missing
     seats: [],
     names: [],
     connected: [],
     standIn: [],
+    host: null, // the seat that runs the waiting room
+    seat: null, // this browser's seat
     start,
     // Also takes over a seat whose player isn't connected.
     join(seat, name) {
@@ -48,6 +55,12 @@ export function startOnline(code, local) {
       write('impresario.name', name);
       send({ join: { seat, name } });
     },
+    // The waiting room (state "lobby"); all but stand() are the host's.
+    stand() { send({ stand: {} }); },
+    addSeat() { send({ addseat: {} }); },
+    setSeat(seat, kind) { send({ setseat: { seat, kind } }); },
+    removeSeat(seat) { send({ removeseat: { seat } }); },
+    startGame() { send({ start: {} }); },
     watch() {
       watching = true;
       o.state = 'playing';
@@ -102,10 +115,38 @@ export function startOnline(code, local) {
   }
 
   function receive(msg) {
-    if (msg.hello) hello(msg.hello);
+    if (msg.lobby) lobby(msg.lobby);
+    else if (msg.hello) hello(msg.hello);
     else if (msg.applied) applied(msg.applied);
     else if (msg.seats) seatsUpdate(msg.seats);
     else if (msg.error) window.impresarioToast(msg.error.message);
+  }
+
+  function setYou(next) {
+    // A stored token that no longer holds a seat here is dropped.
+    if (next.token || you.token) write(TOKEN(code), next.token);
+    you = next;
+    o.seat = you.seat;
+  }
+
+  function lobby(l) {
+    client = null;
+    o.seats = l.seats;
+    o.names = l.names;
+    o.connected = l.connected;
+    o.host = l.host;
+    o.standIn = [];
+    setYou(l.you);
+    o.state = 'lobby';
+    window.impresarioShow(null);
+    // The player who made the game sits down without being asked again.
+    let sit = false;
+    try {
+      sit = sessionStorage.getItem(SIT) === code;
+      if (sit) sessionStorage.removeItem(SIT);
+    } catch { /* storage off */ }
+    const open = l.seats.findIndex((k, i) => k === 'human' && !l.names[i]);
+    if (sit && you.seat === null && open >= 0) o.join(open, read('impresario.name'));
   }
 
   function hello(h) {
@@ -114,12 +155,7 @@ export function startOnline(code, local) {
     o.seats = h.seats;
     o.names = h.names;
     if (o.connected.length !== seats.length) o.connected = seats.map(() => false);
-    if (you.token && h.you.seat === null) {
-      // The stored token no longer holds a seat here.
-      write(TOKEN(code), null);
-    }
-    you = h.you;
-    if (you.token) write(TOKEN(code), you.token);
+    setYou(h.you);
     client = new OnlineClient(code, JSON.stringify(seats), seed, JSON.stringify(h.history), JSON.stringify(shownNames()), you.seat ?? -1);
     if (o.standIn.length === seats.length) client.set_stand_ins(JSON.stringify(o.standIn));
     // A finished game has no seats to take: just show it.
@@ -155,7 +191,8 @@ export function startOnline(code, local) {
   function shownNames() {
     const over = client && client.current_player() < 0;
     return o.names.map((n, i) => {
-      if (!n || over) return n;
+      if (over) return n;
+      if (!n) return o.standIn[i] ? `P${i + 1} · bot` : n; // a bot keeps the open seat warm
       if (o.standIn[i]) return `${n} · bot`;
       if (o.connected.length && !o.connected[i] && seats[i] === 'human') return `${n} · away`;
       return n;
@@ -178,17 +215,20 @@ export function startOnline(code, local) {
   }
 
   // The bot runner sends the bots' moves, one at a time, each after the
-  // previous one comes back from the server.
+  // previous one comes back from the server. The other players' browsers
+  // back it up; the server ignores whichever copy comes second.
   function maybeBot() {
-    if (!client || you.seat === null || botRunner !== you.seat || !client.bot_to_act()) return;
+    if (!client || you.seat === null || botRunner === null || !client.bot_to_act()) return;
     const at = client.history_len();
-    if (botPending === at) return;
-    botPending = at;
+    const wait = botRunner === you.seat ? 0 : BOT_BACKUP_MS + 500 * you.seat;
+    const key = `${at}/${wait}`; // runs again if bot duty moves here
+    if (botPending === key) return;
+    botPending = key;
     setTimeout(() => {
-      if (client.history_len() !== at || !client.bot_to_act()) return;
+      if (botPending !== key || !client || client.history_len() !== at || !client.bot_to_act()) return;
       const action = client.bot_action();
-      if (action) send({ action: { index: at, action: JSON.parse(action) } });
-    }, 0);
+      if (action) send({ action: { index: at, action: JSON.parse(action), bot: true } });
+    }, wait);
   }
 
   const reply = (status, json) => ({ status, json });
