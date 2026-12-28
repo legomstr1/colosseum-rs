@@ -66,7 +66,7 @@ The workspace uses Rust edition 2024 and depends on `serde` and `serde_yml`, plu
   - Seeds must fit in 53 bits: views and saves pass through JavaScript numbers.
 - **`crates/impresario-worker`**: the Cloudflare Worker (workers-rs 0.9, built by `worker-build` through `wrangler.toml`).
   - It serves `dist/` as static assets.
-  - `POST /api/online/games` creates a game code.
+  - `POST /api/online/games` creates a game code. The game starts in a waiting room (`Meta.lobby`, drawn by `renderLobby` in `app.js`) where the host changes the seats, then presses Start; open seats are stood in for by a bot until someone takes them.
   - `/ws/{code}` goes to that game's `GameRoom` Durable Object. The object stores the seats, seed, seat claims (name and token) and one key per move, checks each move with the engine, and broadcasts it. Protocol and rules: `docs/ONLINE.md`.
   - Shared password: secret `SITE_PASSWORD` (`.dev.vars` locally, gitignored). `POST /api/login` sets a signed `imp_auth` cookie that every other Worker route needs; a `LoginLimiter` Durable Object allows 5 tries per minute per address. Without the secret everything but static files gets 503.
   - Stand-ins: when the seat to act is a human seat with nobody connected for `STANDIN_SECONDS` (120), a Durable Object alarm sets `stand_in[seat]`, and the bot runner's browser plays it with live-input until the player rejoins or someone takes the seat over (joining a claimed seat that isn't connected).

@@ -10,7 +10,7 @@ echo 'SITE_PASSWORD=pick a passphrase' > crates/impresario-worker/.dev.vars
 cd crates/impresario-worker && npx wrangler dev     # needs worker-build 0.9 (cargo install worker-build)
                                                    # add --var STANDIN_SECONDS:5 to see stand-ins quickly
 ```
-Open http://127.0.0.1:8787, set seats to Human or Live-input, and press **Create online game**. Share the `?g=CODE` link.
+Open http://127.0.0.1:8787, enter a name and press **Create online game**. In the waiting room, share the `?g=CODE` link, set up the seats and press **Start game**. To be several people on one computer, use separate browser profiles or private windows: tabs in one profile share a seat.
 
 Only the **live-input** bot is offered online.
 
@@ -51,17 +51,19 @@ Play remotely with a few friends at `impresario.arc5.io`, on Cloudflare's free t
 - **HTTP:** `POST /api/online/games {seats}` → `{code}`. `GET /ws/{code}` opens the WebSocket; an unknown code gets 404.
 - **Client → server:**
   - `{"join": {"name"?, "seat"?, "token"?}}`: a token that holds a seat gets it back. Otherwise `seat` claims an open human seat, and no seat makes you a spectator. Sending `join` again on the same socket is how a spectator takes a seat.
-  - `{"action": {"index", "action"}}`
+  - `{"action": {"index", "action", "bot"?}}`: `bot` marks a move sent for a bot, which the server drops without an error when it comes too late.
+  - Waiting room only: `{"stand": {}}` gives up your seat, and `join` with another open `seat` moves you there. From the host only: `{"addseat": {}}`, `{"setseat": {"seat", "kind"}}`, `{"removeseat": {"seat"}}` and `{"start": {}}`.
 - **Server → client:**
+  - `{"lobby": {"seats", "names", "connected", "host", "you"}}`: the waiting room, sent on every change to it instead of `hello` and `seats`. Seats can be renumbered, so `you.seat` counts each time. When the host starts, everyone gets `hello`.
   - `{"hello": {"seats", "seed", "history", "names", "you": {"seat", "token"}}}`
   - `{"applied": {"index", "action"}}`: sent to everyone, the sender included.
   - `{"seats": {"names", "connected", "bot_runner", "stand_in"}}`: on every join and leave, and when a bot stands in.
   - `{"error": {"message"}}`: sent to the sender only.
 - The server checks, before storing and broadcasting a move:
   - `index == history.len()`;
-  - the socket holds the seat to act, or that seat is a bot (or stood in) and the socket's seat is `bot_runner`;
+  - the game has started, and the socket holds the seat to act, or holds any seat and the seat to act is a bot (or stood in);
   - the engine accepts the move.
-- `bot_runner` is the seat of the earliest-joined connected socket. It moves to another player when that browser leaves.
+- `bot_runner` is the seat of the earliest-joined connected socket. It moves to another player when that browser leaves. The other players' browsers send a bot's move themselves if it hasn't come after 5 s, because a phone that went to sleep can stay connected.
 - Seeds are at most 52 bits, because they pass through JavaScript numbers.
 - The page: `?g=CODE` makes `local.js` load `online.js`, which stands in for the HTTP API.
   - Moves, the player's own included, arrive through `window.impresarioPush`.
@@ -81,7 +83,12 @@ Play remotely with a few friends at `impresario.arc5.io`, on Cloudflare's free t
   - Quota exhaustion takes the site down until 00:00 UTC, with no bill.
 
 ## Joining and rejoining (user decisions)
-- **Create:** the creator picks the seats (human or live-input). The server returns a 6-character game code; the link is `impresario.arc5.io/?g=<code>`. There is no lobby list; you get into a game only through its link or code.
+- **Create:** the server returns a 6-character game code; the link is `impresario.arc5.io/?g=<code>`. There is no list of games; you get into one only through its link or by typing its code on the home page.
+- **Waiting room** (`Meta.lobby`): a new game has the fewest seats, all open, with the creator in the first. Nobody can move until the host starts.
+  - The host is the connected player who has been seated longest, so hosting passes on if the creator leaves and comes back when they return.
+  - The host adds and removes seats, and switches each between open and live-input. Seats with someone connected can't be changed.
+  - At the start, `stand_in` is set for every open seat: a bot plays it until someone takes it. A seat nobody ever takes is archived as live-input.
+  - Games stored before the waiting room existed have no `lobby` field and load as already started.
 - **Join:** open the link, enter a name (remembered in localStorage), pick an open human seat. The server issues a random 128-bit seat token, stored in localStorage under the game code.
 - **Rejoin, same browser:** reconnects automatically with the stored token.
 - **Rejoin, other device:** anyone with the password can take over a human seat whose player isn't connected (the **Take over** button on the join screen sends `join {seat, name}`). It issues a new token; the old one stops working, so the old browser gets the join screen. An empty name keeps the old one.
