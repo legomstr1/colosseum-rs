@@ -1029,7 +1029,8 @@ function producingStage(take) {
     const txt = roman(face);
     return `<button class="bigdie ${used ? 'used' : ''} ${!ui.medal && (die === i || die === 'both') && !used ? 'on' : ''}" ${ok ? `data-h="${on(() => { ui.die = i; ui.medal = false; ui.noble = null; drawRing(); })}"` : 'disabled'} title="${used ? 'Used' : `Move ${Array.isArray(face) ? face.join(', ') : face}`}"><span class="roman ${txt.length > 3 ? 'long' : ''}">${txt}</span></button>`;
   };
-  const dice = ph.rolled ? `<div class="dicepair">${ph.dice.map((f, i) => (i ? `${ph.dice.length === 2 ? `<button class="link ${die === 'both' && !ui.medal ? 'on' : ''}" ${both ? `data-h="${on(() => { ui.die = 'both'; ui.medal = false; ui.noble = null; drawRing(); })}"` : 'disabled'} title="Both dice on one noble">+</button>` : ''}` : '') + dieBtn(f, i)).join('')}</div>` : '';
+  // Once every die is used they only take room from the programs.
+  const dice = ph.rolled && !ph.used.every(Boolean) ? `<div class="dicepair">${ph.dice.map((f, i) => (i ? `${ph.dice.length === 2 ? `<button class="link ${die === 'both' && !ui.medal ? 'on' : ''}" ${both ? `data-h="${on(() => { ui.die = 'both'; ui.medal = false; ui.noble = null; drawRing(); })}"` : 'disabled'} title="Both dice on one noble">+</button>` : ''}` : '') + dieBtn(f, i)).join('')}</div>` : '';
   // Medals to spend on the event (each adds spectators). Unspent medals are
   // worth nothing after the last round, so there the count starts at all of them.
   const medalValues = [...new Set(produce.map((l) => body(l.action).medals))].sort((a, b) => a - b);
@@ -1053,7 +1054,7 @@ function producingStage(take) {
     medalPick,
     skip.length ? `<button class="btn small ghost" data-h="${on(() => act('SkipEvent'))}">Skip</button>` : '',
   ].join('');
-  return `<div class="prod">${dice}<div class="pcards">${cards || ''}</div></div>${tools.trim() ? `<div class="st-foot">${tools}</div>` : ''}`;
+  return `<div class="prod">${dice}<div class="pcards">${cards || ''}</div></div>${tools.trim() ? `<div class="st-foot pinned">${tools}</div>` : ''}`;
 }
 function stepperPlain(values) {
   const i = values.indexOf(ui.medals);
