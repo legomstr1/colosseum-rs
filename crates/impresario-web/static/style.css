@@ -463,3 +463,26 @@ span.bigdie { cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .caption, .showcase, .stamp, .seat.acted, .lastmove.fresh { animation: none; }
 }
+
+/* The top bar carries a lot: tighten it before it overflows. */
+@media (max-width: 1500px) {
+  .bar { gap: 12px; }
+}
+@media (max-width: 1450px) {
+  .bar kbd { display: none; }
+}
+@media (min-width: 901px) and (max-width: 1300px) {
+  .tracker .phases { min-width: 280px; }
+}
+@media (max-width: 1300px) {
+  .bar { gap: 8px; }
+  .brand, .supply .word { display: none; }
+}
+@media (max-width: 1090px) {
+  .bar { flex-wrap: wrap; }
+}
+@media (max-width: 900px) {
+  .bar { position: relative; }
+  .supply { position: static; }
+  .sup-panel { left: 0; right: auto; }
+}

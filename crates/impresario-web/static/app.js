@@ -514,7 +514,7 @@ function supplyButton() {
   const panel = `<div class="sup-panel"><div class="sup-row"><span class="sup-medal">${icon('medal')}</span><span>Medals</span><span class="spacer"></span><b>${medals}</b><small>/ ${rules().supply.medals}</small></div>
       <div class="sup-row"><span>Tiles left to draw</span><span class="spacer"></span><b>${view.bag_count}</b><small>/ ${sumMap(total)}</small></div>
       <div class="sup-grid">${cells}</div></div>`;
-  return `<span class="supply"><button class="iconbtn ${showSupply ? 'open' : ''}" aria-expanded="${showSupply}" data-h="${on(toggleSupply)}" title="Left in the supply: ${medals} medals, ${view.bag_count} tiles to draw">Supply
+  return `<span class="supply"><button class="iconbtn ${showSupply ? 'open' : ''}" aria-expanded="${showSupply}" data-h="${on(toggleSupply)}" title="Left in the supply: ${medals} medals, ${view.bag_count} tiles to draw"><span class="word">Supply</span>
       <span class="sup-n">${icon('medal')}${medals}</span><span class="bag mini">${view.bag_count}</span><kbd>S</kbd></button>${showSupply ? panel : ''}</span>`;
 }
 function toggleSupply() {
