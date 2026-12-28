@@ -302,11 +302,19 @@ button.pcard:hover { border-color: var(--ink); box-shadow: 0 4px 0 var(--line-st
 .seat.me .col-a { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 0 1 230px; }
 .seat.me .col-b { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; }
 .prow { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 10px; background: var(--soft); font-size: 12.5px; }
-.prow.done { opacity: .5; }
+.prow.done { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.prow.done b { color: var(--muted); }
 .prow b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .prow .sc { display: inline-flex; gap: 3px; align-items: center; font-weight: 700; }
 .prow.detail { flex-direction: column; align-items: stretch; gap: 5px; padding: 6px 8px; }
 .prow .pr1 { display: flex; align-items: center; gap: 7px; min-width: 0; }
+/* In the pop-up, a fall-off that leaves no room for the name drops to its own line. */
+.pop .prow .pr1 { flex-wrap: wrap; row-gap: 4px; }
+.pop .prow .pr1 b { min-width: 60px; }
+/* Your own seat takes height from the board, so produced programs stay on one line there. */
+.seat.me .prow.done { flex-flow: row wrap; align-items: center; padding: 4px 8px; }
+.seat.me .prow.done .pr1 { flex: 1 1 130px; }
+.seat.me .prow.done .falloff { display: none; }
 .prow .need { --tok: 18px; gap: 3px; }
 .too-small .arena-ic { color: #c0392b; }
 .falloff.mini { display: inline-grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 23px; gap: 2px; flex: none; }
