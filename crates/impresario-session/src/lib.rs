@@ -10,7 +10,7 @@
 //! [`Api`] takes them as plain functions.
 
 use impresario_engine::agent::Agent;
-use impresario_engine::{Action, Game, GameConfig, GameEvent, Phase, PlayerId};
+use impresario_engine::{Action, DieFace, Game, GameConfig, GameEvent, Phase, PlayerId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -58,6 +58,32 @@ pub struct LogEntry {
     /// "round", "phase" or "event".
     pub kind: &'static str,
     pub text: String,
+    /// The dice of a roll, so the page can draw each player's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roll: Option<Roll>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Roll {
+    pub player: PlayerId,
+    pub dice: Vec<DieFace>,
+}
+
+fn event_entry(n: usize, round: u32, e: &GameEvent) -> LogEntry {
+    let roll = match e {
+        GameEvent::DiceRolled { player, dice } => Some(Roll {
+            player: *player,
+            dice: dice.clone(),
+        }),
+        _ => None,
+    };
+    LogEntry {
+        n,
+        round,
+        kind: event_kind(e),
+        text: e.to_string(),
+        roll,
+    }
 }
 
 fn new_game_entry(seed: u64) -> LogEntry {
@@ -66,6 +92,7 @@ fn new_game_entry(seed: u64) -> LogEntry {
         round: 1,
         kind: "round",
         text: format!("New game, seed {seed}"),
+        roll: None,
     }
 }
 
@@ -138,12 +165,8 @@ impl Session {
 
     fn record(&mut self, events: &[GameEvent]) {
         for e in events {
-            self.log.push(LogEntry {
-                n: self.log.len(),
-                round: self.game.round(),
-                kind: event_kind(e),
-                text: e.to_string(),
-            });
+            self.log
+                .push(event_entry(self.log.len(), self.game.round(), e));
         }
     }
 
@@ -615,12 +638,7 @@ impl Api {
             let events = g.apply(a.clone()).map_err(|e| err(500, e.to_string()))?;
             if i < step {
                 for e in &events {
-                    log.push(LogEntry {
-                        n: log.len(),
-                        round: g.round(),
-                        kind: event_kind(e),
-                        text: e.to_string(),
-                    });
+                    log.push(event_entry(log.len(), g.round(), e));
                 }
             }
             let after = (g.round(), phase_label(g.phase()));
@@ -681,5 +699,37 @@ impl Api {
         )
         .map_err(|e| err(500, e))?;
         json(view_with(id, s, None))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every roll is in the log with its dice, live and when stepping
+    /// through, so the page can show what each player rolled.
+    #[test]
+    fn log_carries_rolls() {
+        fn bot(_: SeatKind, seed: u64) -> Option<Bot> {
+            Some(Box::new(impresario_engine::agent::RandomAgent::new(seed)))
+        }
+        let mut api = Api::new(GameConfig::embedded(), vec![SeatKind::Random], bot, || 7);
+        let (status, body) = api.route(
+            "POST",
+            "/api/games",
+            r#"{"seats":["random","random","random"]}"#,
+        );
+        assert_eq!(status, 200, "{body}");
+        let v: Value = serde_json::from_str(&body).unwrap();
+        let rolls = |v: &Value| -> Vec<Value> {
+            let log = v["log"].as_array().unwrap();
+            log.iter().filter(|e| e.get("roll").is_some()).cloned().collect()
+        };
+        let live = rolls(&v);
+        assert_eq!(live.len() as u64, 3 * v["num_rounds"].as_u64().unwrap());
+        assert!(live.iter().all(|e| !e["roll"]["dice"].as_array().unwrap().is_empty()));
+        let path = format!("/api/games/{}/step?step=99999", v["id"].as_str().unwrap());
+        let (_, body) = api.route("GET", &path, "");
+        assert_eq!(rolls(&serde_json::from_str(&body).unwrap()), live);
     }
 }
