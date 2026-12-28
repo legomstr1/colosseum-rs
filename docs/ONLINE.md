@@ -124,10 +124,14 @@ Finished games go to D1 for later analysis. There is no page or API for browsing
 - **Daily ceiling:** about 86–250 games per day. 2–3 concurrent games is fine.
 
 ## Deploy
-- `crates/colosseum-worker/wrangler.toml`: the Worker with static assets from `dist/`, the `GAMES` and `LIMITER` Durable Object bindings (SQLite-backed), the `DB` D1 binding, and later a custom domain route for `impresario.arc5.io`.
+- `crates/colosseum-worker/wrangler.toml`: the Worker with static assets from `dist/`, the `GAMES` and `LIMITER` Durable Object bindings (SQLite-backed), the `DB` D1 binding, and the custom domain `impresario.arc5.io`.
 - D1: `npx wrangler d1 create colosseum`, paste its `database_id` into `wrangler.toml` (it says `local-placeholder` now), then `npx wrangler d1 migrations apply colosseum --remote`.
-- DNS: `impresario` CNAME in the arc5.io zone (already on Cloudflare).
+- DNS: nothing to add by hand. `wrangler deploy` creates the record and certificate for the custom domain in `[[routes]]`. It needs `impresario.arc5.io` to have no CNAME already.
 - Build: `crates/colosseum-wasm/build.sh`, then `npx wrangler deploy` from `crates/colosseum-worker`.
+- Or let Cloudflare build on push (Workers Builds), with these settings on the Worker:
+  - root directory `crates/colosseum-worker`;
+  - build command `./ci-build.sh` (installs the Rust tools, then builds `dist/`);
+  - deploy command `PATH="$HOME/.cargo/bin:$PATH" npx wrangler deploy`.
 
 ## Milestones
 1. ✅ `colosseum-wasm` builds; the local GUI runs fully in the browser (hotseat, bots in the browser) with no server. The API moved into `crates/colosseum-session`, shared by the axum server and WebAssembly.
