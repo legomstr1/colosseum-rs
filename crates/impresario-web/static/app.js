@@ -81,6 +81,9 @@ const phaseName = (p) => (typeof p === 'string' ? p : Object.keys(p)[0]);
 const phaseBody = (p) => (typeof p === 'string' ? {} : p[phaseName(p)]);
 // Online games carry player names; otherwise seats are P1, P2...
 const pName = (i) => (view && view.online && view.online.names[i]) || `P${i + 1}`;
+// Engine text calls players P1, P2...; `named` puts their names in instead
+// (without the "away" or "bot" note the bench shows).
+const named = (text) => text.replace(/\bP(\d+)\b/g, (m, k) => (view.online?.names[k - 1] || m).replace(/ · (bot|away)$/, ''));
 const pColor = (i) => `var(--p${i % 5})`;
 const rules = () => config.rules;
 const boardSize = () => rules().board.size;
@@ -430,6 +433,7 @@ function renderJoin() {
 // Hooks for online.js: show a game, play moves as they arrive, small updates.
 window.impresarioShow = (next) => {
   stopPlayback();
+  lastMoves = {}; // moves may have been missed; the log fills these in
   view = next;
   if (view) logSeen = view.log.length;
   render();
@@ -585,6 +589,7 @@ async function gotoStep(step) {
   try {
     const v = await api(`/api/games/${view.id}/step?step=${Math.max(0, step)}`);
     if (seq !== replaySeq) return;
+    lastMoves = {}; // as of this step, not the live game: from the log
     view = v;
     ui = freshUi();
     showPrograms = false;
@@ -631,7 +636,7 @@ function phaseJump(dir) {
 function replayBar() {
   const r = view.replay;
   const ph = view.game_over ? 'Game over' : `Round ${Math.min(view.round, view.num_rounds)} · ${phaseName(view.phase)}`;
-  const move = (m, label) => (m ? `<span>${label}</span><span class="who-chip" style="--pc:${pColor(m[0])}">${pName(m[0])}</span><b>${esc(m[1])}</b>` : '');
+  const move = (m, label) => (m ? `<span>${label}</span><span class="who-chip" style="--pc:${pColor(m[0])}">${pName(m[0])}</span><b>${esc(named(m[1]))}</b>` : '');
   const b = (label, title, fn, ok) => `<button class="btn small" title="${title}" ${ok ? `data-h="${on(fn)}"` : 'disabled'}>${label}</button>`;
   return `<div class="replay">
     ${b('|◀', 'Start (Home)', () => gotoStep(0), r.step > 0)}
@@ -811,12 +816,14 @@ function stageHtml() {
   return `<div class="stage ${cls}" style="--pc:${pc}">${inner}${extra}</div>`;
 }
 
-// While someone else decides: the shops, to look at but not buy from.
+// While someone else decides: their roll or the offer on the table, the latest
+// moves, and the shops, to look at but not buy from.
 function watchScene() {
   const none = () => [];
   const ph = phaseName(view.phase);
-  if (ph === 'Acquiring') return acquiringStage(none);
-  return `${ph === 'Investing' ? investingStage(none, true) : ''}<div class="st-row mkstrip">${view.markets.map((m, i) =>
+  if (ph === 'Acquiring') return `${acquiringStage(none)}${recentMoves()}`;
+  const now = { Investing: () => investingStage(none, true), Trading: offerScene, Producing: diceScene }[ph];
+  return `${now ? now() : ''}${recentMoves()}<div class="st-row mkstrip">${view.markets.map((m, i) =>
     `<div class="mk ${m.length ? '' : 'empty'}" title="Market ${i + 1}" data-loc="m${i}">${m.map((a) => tok(a)).join('')}</div>`).join('')}</div>`;
 }
 
@@ -1081,7 +1088,7 @@ function mySeat(i) {
     <div class="col-a"><div class="sh"><span class="dot"></span><b>${youOr(i)}</b><span class="muted kind">${pName(i)}${view.start_player === i ? ' · starts' : ''}</span><span class="spacer"></span><span class="best" title="Best event" data-best="${i}">${icon('spectators')}${p.best_score}</span></div>
       <div class="sm"><span class="coins" title="Coins" data-coins="${i}">${icon('coins')}${p.coins}</span><span class="ex">${extras(p)}</span><span>arena ${p.arena.len}</span><span class="spacer"></span>${anytimeButtons()}</div>
       ${seatToks(i, 'sm')}</div>
-    <div class="col-b">${isHuman(i) ? '' : lastMoveLine(i)}${[...p.programs].sort((a, b) => a.produced - b.produced).map((pr) => programRow(pr, i)).join('')}</div></div>`;
+    <div class="col-b">${youOr(i) === 'You' ? '' : lastMoveLine(i)}${[...p.programs].sort((a, b) => a.produced - b.produced).map((pr) => programRow(pr, i)).join('')}</div></div>`;
 }
 function oppSeat(i) {
   const p = view.players[i];
@@ -1135,7 +1142,7 @@ function marketsModal() {
 
 // ---------- log ----------
 function logDrawer() {
-  const lines = view.log.map((e) => `<div class="e ${e.kind} ${e.n >= logSeen && e.kind === 'event' ? 'new' : ''}">${esc(e.text)}</div>`).join('');
+  const lines = view.log.map((e) => `<div class="e ${e.kind} ${e.n >= logSeen && e.kind === 'event' ? 'new' : ''}">${esc(named(e.text))}</div>`).join('');
   return `<div class="drawer"><div class="row"><b>Log</b><span class="spacer"></span><span class="hint">seed ${view.seed}</span><button class="btn small ghost" data-h="${on(toggleLog)}">Close <kbd>L</kbd></button></div><div class="log" id="log">${lines}</div></div>`;
 }
 
@@ -1186,15 +1193,16 @@ const evKinds = (f) => f.events.map(kind);
 const SLOW_EVENTS = ['TradeProposed', 'TradeAccepted', 'AuctionWon', 'EventProduced', 'PhaseStarted', 'RoundStarted', 'GameOver'];
 function frameTime(f) {
   let t = SPEEDS[speed];
-  if (isHuman(f.actor)) t *= 0.55; // you know what you did; just show it land
+  if (view.online ? f.actor === view.online.me : isHuman(f.actor)) t *= 0.55; // you know what you did; just show it land
   if (evKinds(f).some((k) => SLOW_EVENTS.includes(k))) t *= 1.35;
   return t;
 }
 // "P2 bid 9" about P2 -> "bid 9".
-const stripActor = (text, i) => (text.startsWith(`${pName(i)} `) ? text.slice(pName(i).length + 1) : text);
+const isBy = (text, i) => text.startsWith(`P${i + 1} `);
+const stripActor = (text, i) => (isBy(text, i) ? text.slice(`P${i + 1} `.length) : text);
 const moveLines = (f, log) => log.slice(f.log_from, f.log_to).filter((e) => e.kind === 'event').map((e) => e.text);
 function noteMove(f, log) {
-  const own = moveLines(f, log).find((t) => t.startsWith(`${pName(f.actor)} `));
+  const own = moveLines(f, log).find((t) => isBy(t, f.actor));
   lastMoves[f.actor] = own ? stripActor(own, f.actor) : f.action;
 }
 
@@ -1208,7 +1216,7 @@ async function playTrail(next, logBefore) {
     view = next;
     render();
     if (speed === 'off') {
-      const fresh = view.log.slice(logBefore).filter((e) => e.kind === 'event').map((e) => e.text);
+      const fresh = view.log.slice(logBefore).filter((e) => e.kind === 'event').map((e) => named(e.text));
       if (fresh.length) toast(fresh.length > 4 ? [...fresh.slice(0, 3), `…and ${fresh.length - 3} more (log: L)`] : fresh);
     }
     return;
@@ -1422,12 +1430,11 @@ function banner(marks) {
 function spectateStage() {
   const { frame: f, i, total } = playback;
   const pc = pColor(f.actor);
-  const name = `${pName(f.actor)} `;
   const lines = moveLines(f, view.log);
-  const own = lines.filter((t) => t.startsWith(name)).map((t) => stripActor(t, f.actor));
-  const others = lines.filter((t) => !t.startsWith(name));
+  const own = lines.filter((t) => isBy(t, f.actor)).map((t) => stripActor(t, f.actor));
+  const others = lines.filter((t) => !isBy(t, f.actor));
   const caption = `<div class="caption"><span class="who-chip" style="--pc:${pc}">${youOr(f.actor)}</span><div class="lines">${
-    (own.length ? own : [f.action]).map((t) => `<div class="main">${esc(t)}</div>`).join('')}${others.map((t) => `<div class="aside">${esc(t)}</div>`).join('')}</div></div>`;
+    (own.length ? own : [f.action]).map((t) => `<div class="main">${esc(named(t))}</div>`).join('')}${others.map((t) => `<div class="aside">${esc(named(t))}</div>`).join('')}</div></div>`;
   const foot = `<div class="pb-foot"><span class="muted">Move ${i + 1} of ${total}</span><span class="speeds">${['slow', 'normal', 'fast'].map((k) =>
     `<button class="${speed === k ? 'on' : ''}" data-h="${on(() => setSpeed(k))}">${SPEED_LABEL[k]}</button>`).join('')}</span><button class="btn small" title="Jump to the end of the bots' moves" data-h="${on(skipPlayback)}">Skip <kbd>Space</kbd></button></div>`;
   return `<div class="stage spectate" style="--pc:${pc}">${caption}${spectateScene(f)}${foot}</div>`;
@@ -1454,7 +1461,6 @@ function spectateScene(f) {
 }
 function tradeScene(f) {
   const acc = f.events.find((e) => kind(e) === 'TradeAccepted');
-  const offer = phaseName(view.phase) === 'Trading' ? phaseBody(view.phase).offer : null;
   let o = null;
   let stamp = '';
   if (acc) {
@@ -1463,27 +1469,41 @@ function tradeScene(f) {
   } else if (f.events.some((e) => kind(e) === 'TradeRejected') && playback.prevOffer) {
     o = playback.prevOffer;
     stamp = '<span class="stamp no">Rejected</span>';
-  } else if (offer) {
-    o = offer;
-    stamp = `<span class="stamp wait">${youOr(offer.to)} to answer</span>`;
   }
-  if (!o) return '';
+  return o ? dealHtml(o, stamp) : offerScene();
+}
+// The offer waiting for an answer, if there is one.
+function offerScene() {
+  const offer = phaseName(view.phase) === 'Trading' ? phaseBody(view.phase).offer : null;
+  return offer ? dealHtml(offer, `<span class="stamp wait">${youOr(offer.to)} to answer</span>`) : '';
+}
+function dealHtml(o, stamp) {
   const t = o.terms;
   return `<div class="deal big">${flow(o.from, o.to, t.give, t.give_coins)}${flow(o.to, o.from, t.receive, t.receive_coins)}</div>${stamp}`;
 }
 function diceScene() {
   const ph = phaseBody(view.phase);
   if (!ph.rolled) return '';
-  return `<div class="dicepair">${ph.dice.map((face, i) => {
+  // The move being played can end a turn, so the roll is the next player's: say so.
+  const cur = view.current_player;
+  const whose = playback && playback.frame.actor !== cur ? `<span class="who-chip" style="--pc:${pColor(cur)}">${youOr(cur)}</span>` : '';
+  return `<div class="dicepair">${whose}${ph.dice.map((face, i) => {
     const txt = roman(face);
     return `<span class="bigdie ${ph.used[i] ? 'used' : ''}"><span class="roman ${txt.length > 3 ? 'long' : ''}">${txt}</span></span>`;
   }).join('')}</div>`;
 }
 const acted = (i) => (playback && playback.frame.actor === i ? 'acted' : '');
 function lastMoveLine(i) {
-  const t = lastMoves[i];
-  if (!t) return '';
-  return `<div class="lastmove ${acted(i) ? 'fresh' : ''}" title="${esc(t)}">${esc(t)}</div>`;
+  const logged = view.log.findLast((e) => e.kind === 'event' && isBy(e.text, i));
+  const t = named(lastMoves[i] || (logged ? stripActor(logged.text, i) : ''));
+  const roll = view.log.findLast((e) => e.roll && e.roll.player === i && e.round === view.round);
+  return `${roll ? `<div class="rolled" title="Rolled this round">Rolled ${roll.roll.dice.map((f) => `<span class="minidie">${roman(f)}</span>`).join('')}</div>` : ''}${
+    t ? `<div class="lastmove ${acted(i) ? 'fresh' : ''}" title="${esc(t)}">${esc(t)}</div>` : ''}`;
+}
+// The last few things that happened this round, newest at the bottom.
+function recentMoves() {
+  const lines = view.log.filter((e) => e.kind === 'event' && e.round === view.round).slice(-3);
+  return lines.length ? `<div class="recent">${lines.map((e) => `<div>${esc(named(e.text))}</div>`).join('')}</div>` : '';
 }
 
 // ---------- top level ----------
