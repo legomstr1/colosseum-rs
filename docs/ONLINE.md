@@ -1,6 +1,6 @@
 # Online play: impresario.arc5.io
 
-Status: milestones 1–4 done. The GUI runs in the browser from WebAssembly, and `crates/impresario-worker` relays online games between browsers behind a shared password. Absent players can be stood in for by a bot or taken over. Finished games are archived to D1. It is deployed at impresario.arc5.io; Cloudflare rebuilds it on each push to the connected branch.
+Status: milestones 1–5 done. The GUI runs in the browser from WebAssembly, and `crates/impresario-worker` relays online games between browsers behind a shared password. Absent players can be stood in for by a bot or taken over. Finished games are archived to D1. It is deployed at impresario.arc5.io; Cloudflare rebuilds it on each push to `main`.
 
 Run it locally:
 ```bash
