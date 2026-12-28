@@ -4,6 +4,14 @@
 name = "colosseum"
 main = "build/index.js"
 compatibility_date = "2026-11-01"
+# Served only at the custom domain, whose DNS record and certificate
+# `wrangler deploy` creates.
+workers_dev = false
+preview_urls = false
+
+[[routes]]
+pattern = "impresario.arc5.io"
+custom_domain = true
 
 [build]
 command = "worker-build --release"
