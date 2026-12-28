@@ -125,7 +125,7 @@ Finished games go to D1 for later analysis. There is no page or API for browsing
 
 ## Deploy
 - `crates/colosseum-worker/wrangler.toml`: the Worker with static assets from `dist/`, the `GAMES` and `LIMITER` Durable Object bindings (SQLite-backed), the `DB` D1 binding, and the custom domain `impresario.arc5.io`.
-- D1: `npx wrangler d1 create colosseum`, paste its `database_id` into `wrangler.toml` (it says `local-placeholder` now), then `npx wrangler d1 migrations apply colosseum --remote`.
+- D1: the `colosseum` database exists, with migration 0001 applied. After adding a migration, run `npx wrangler d1 migrations apply colosseum --remote`.
 - DNS: nothing to add by hand. `wrangler deploy` creates the record and certificate for the custom domain in `[[routes]]`. It needs `impresario.arc5.io` to have no CNAME already.
 - Build: `crates/colosseum-wasm/build.sh`, then `npx wrangler deploy` from `crates/colosseum-worker`.
 - Or let Cloudflare build on push (Workers Builds), with these settings on the Worker:

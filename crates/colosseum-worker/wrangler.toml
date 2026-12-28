@@ -45,10 +45,9 @@ tag = "v2"
 new_sqlite_classes = ["LoginLimiter"]
 
 # Finished games (docs/ONLINE.md). Locally: npx wrangler d1 migrations apply colosseum --local
-# Before deploying: npx wrangler d1 create colosseum, paste its database_id
-# here, then apply the migrations with --remote.
+# New migrations go live with: npx wrangler d1 migrations apply colosseum --remote
 [[d1_databases]]
 binding = "DB"
 database_name = "colosseum"
-database_id = "local-placeholder"
+database_id = "691dd611-2d94-42c2-b497-8981c50c72b7"
 migrations_dir = "migrations"
