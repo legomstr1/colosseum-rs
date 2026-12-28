@@ -278,7 +278,8 @@ button.pcard:hover { border-color: var(--ink); box-shadow: 0 4px 0 var(--line-st
 /* closing */
 .podium { display: flex; align-items: flex-end; gap: 12px; height: 150px; }
 .podium .step { width: 74px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
-.podium .bar { height: var(--h); width: 100%; border-radius: 10px 10px 0 0; background: color-mix(in srgb, var(--pc) 70%, white); display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 8px; color: #fff; font-size: 18px; }
+/* Even a zero bar has room for its number (38px); --h, 0 to 1, shares out the rest. */
+.podium .bar { height: calc(38px + (100% - 60px) * var(--h)); flex: none; width: 100%; border-radius: 10px 10px 0 0; background: color-mix(in srgb, var(--pc) 70%, white); display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 8px; color: #fff; font-size: 18px; }
 .podium .who { font-weight: 700; font-size: 12.5px; }
 .bigtoks { --tok: 40px; }
 
