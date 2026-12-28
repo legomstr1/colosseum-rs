@@ -50,6 +50,7 @@ let ui = freshUi();
 let setup = { seats: ['human', 'house', 'house'] };
 let handlers = [];
 let showPrograms = false;
+let showMarkets = false;
 let showLog = false;
 let showSupply = false; // the panel under the Supply button; stays open while playing
 let logSeen = 0; // log entries before this index have been seen in the drawer
@@ -201,6 +202,7 @@ async function act(action) {
     const next = await api(`/api/games/${view.id}/actions`, { action });
     ui = freshUi();
     showPrograms = false;
+    showMarkets = false;
     // Online, the move comes back from the server through impresarioPush.
     if (next) await playTrail(next, before);
     else render();
@@ -487,7 +489,8 @@ function tracker() {
 function topBar() {
   const unseen = view.log.slice(logSeen).filter((e) => e.kind === 'event').length;
   return `<div class="bar"><span class="brand">Impresario</span>${tracker()}<span class="spacer"></span>
-    <button class="iconbtn" data-h="${on(() => { showPrograms = true; render(); })}" title="Programs for sale">Programs <kbd>P</kbd></button>
+    <button class="iconbtn" data-h="${on(togglePrograms)}" title="Programs for sale">Programs <kbd>P</kbd></button>
+    <button class="iconbtn" data-h="${on(toggleMarkets)}" title="Tokens up for auction">Markets <kbd>M</kbd></button>
     <button class="iconbtn" data-h="${on(toggleLog)}" title="Log">Log ${unseen && !showLog ? `<span class="badge">${unseen > 99 ? '99+' : unseen}</span>` : ''}<kbd>L</kbd></button>
     ${supplyButton()}
     <span class="gamebtns">
@@ -668,6 +671,17 @@ function replayBar() {
     <div class="ract">${move(r.last, 'Last:')}${r.last && r.next ? '<span class="spacer"></span>' : ''}${move(r.next, 'Next:')}</div>
   </div>`;
 }
+// The two shops open at any time, whoever's turn it is.
+function togglePrograms() {
+  showPrograms = !showPrograms;
+  showMarkets = false;
+  render();
+}
+function toggleMarkets() {
+  showMarkets = !showMarkets;
+  showPrograms = false;
+  render();
+}
 function toggleLog() {
   showLog = !showLog;
   if (!showLog) logSeen = view.log.length;
@@ -802,7 +816,7 @@ function stageHtml() {
   if (playback) return spectateStage();
   if (view.game_over) return `<div class="stage idle">${gameOverInner()}</div>`;
   if (!view.human_to_act && !view.replay) {
-    return `<div class="stage idle"><div class="thinking"><span class="who-chip" style="--pc:${pc}">${pName(cur)}</span><span class="dots"><i></i><i></i><i></i></span></div></div>`;
+    return `<div class="stage idle watch"><div class="thinking"><span class="who-chip" style="--pc:${pc}">${pName(cur)}</span><span class="dots"><i></i><i></i><i></i></span></div>${watchScene()}</div>`;
   }
   const ph = phaseName(view.phase);
   const handled = new Set(['ExchangeMedalForCoins', 'ExchangeSpecialEventForMedal']);
@@ -820,8 +834,17 @@ function stageHtml() {
   return `<div class="stage ${cls}" style="--pc:${pc}">${inner}${extra}</div>`;
 }
 
+// While someone else decides: the shops, to look at but not buy from.
+function watchScene() {
+  const none = () => [];
+  const ph = phaseName(view.phase);
+  if (ph === 'Acquiring') return acquiringStage(none);
+  return `${ph === 'Investing' ? investingStage(none, true) : ''}<div class="st-row mkstrip">${view.markets.map((m, i) =>
+    `<div class="mk ${m.length ? '' : 'empty'}" title="Market ${i + 1}" data-loc="m${i}">${m.map((a) => tok(a)).join('')}</div>`).join('')}</div>`;
+}
+
 // Investing: one tile per kind of investment, priced; programs open the list.
-function investingStage(take) {
+function investingStage(take, watching = false) {
   const inv = rules().investing;
   const buy = take('BuyProgram');
   const expand = take('ExpandArena');
@@ -838,15 +861,15 @@ function investingStage(take) {
   };
   const remaining = phaseBody(view.phase).remaining || 0;
   return `<div class="st-row">
-      ${tile(arenaIcon({ size: rules().arena.squares_required_by_event_size.length - 1 }), 'Program', `${icon('coins')}${Number.isFinite(cheapest) ? `${cheapest}+` : '–'}`, buy, () => { showPrograms = true; render(); })}
+      ${tile(arenaIcon({ size: rules().arena.squares_required_by_event_size.length - 1 }), 'Program', `${icon('coins')}${Number.isFinite(cheapest) ? `${cheapest}+` : '–'}`, watching ? [{ text: 'See the programs for sale' }] : buy, togglePrograms)}
       ${tile('<span class="plus">+</span>', 'Arena', `${icon('coins')}${rules().arena.expansion_cost}`, expand, expand.length > 1 ? () => toast('Click the + square on the board to pick a side') : null)}
       ${tile(icon('ticket'), 'Season ticket', `${icon('coins')}${inv.season_ticket_cost}`, ticket)}
       ${tile(icon('loge'), 'Loge', `${icon('coins')}${inv.emperor_loge_cost}`, loge)}
       ${special.length ? tile(icon('SpecialEvent'), 'Extra', '', special) : ''}
       ${medals.length ? tile(icon('medal'), 'Extra', `${icon('medal')}${inv.extra_investment_medal_cost}`, medals) : ''}
-      ${tile(`<span class="plus">${CHECK}</span>`, 'Done', '', end)}</div>
-    <div class="st-row"><span class="purse" title="Your coins">${icon('coins')}${view.players[me()].coins}</span>
-      ${remaining ? `<span class="remaining" title="${remaining} investment${remaining === 1 ? '' : 's'} left">${Array.from({ length: remaining }, () => '<i></i>').join('')}</span>` : ''}</div>`;
+      ${watching ? '' : tile(`<span class="plus">${CHECK}</span>`, 'Done', '', end)}</div>
+    ${watching ? '' : `<div class="st-row"><span class="purse" title="Your coins">${icon('coins')}${view.players[me()].coins}</span>
+      ${remaining ? `<span class="remaining" title="${remaining} investment${remaining === 1 ? '' : 's'} left">${Array.from({ length: remaining }, () => '<i></i>').join('')}</span>` : ''}</div>`}`;
 }
 
 // Acquiring: markets as big tiles; pick one and an opening bid, or bid on the live auction.
@@ -1037,7 +1060,7 @@ function closingStage(take) {
   const results = view.players.map((p) => [p.id, p.last_event && p.last_event.round === view.round ? p.last_event.spectators : 0])
     .sort((a, b) => b[1] - a[1]);
   const top = Math.max(1, results[0][1]);
-  const podium = `<div class="podium">${results.map(([i, s]) => `<div class="step" style="--pc:${pColor(i)};--h:${Math.max(14, (100 * s) / top)}%">
+  const podium = `<div class="podium">${results.map(([i, s]) => `<div class="step" style="--pc:${pColor(i)};--h:${s / top}">
     <span class="who">${youOr(i)}</span><span class="bar">${ph.podium_winner === i ? icon('podium') : ''}<b>${s || '–'}</b></span></div>`).join('')}</div>`;
   const pick = (list) => `<span class="toks bigtoks">${list.map((l) => `<button class="tokbtn" title="${esc(l.text)}" data-h="${on(() => act(l.action))}">${tok(body(l.action).asset)}</button>`).join('')}</span>`;
   return `${podium}
@@ -1055,20 +1078,18 @@ function gameOverInner() {
 function extras(p) {
   return `${p.loge ? `<span title="Emperor's loge">${icon('loge')}</span>` : ''}${repeatIcon('ticket', p.season_tickets, 'season tickets')}${repeatIcon('medal', p.medals, 'medals')}${repeatIcon('podium', p.podiums, 'podiums')}`;
 }
-// A held program. Unproduced ones show the tokens it needs (faded: not held)
-// and its spectator fall-off with the score the owner would get now
-// highlighted; the arena outline turns red when the owner's arena is too small.
+// A held program: the tokens it needs (faded: not held) and its spectator
+// fall-off with the score the owner would get now highlighted; the arena
+// outline turns red when the owner's arena is too small.
+// Produced ones (ticked) show the same, since an event can be produced again.
 function programRow(pr, owner) {
   const ev = event(pr.id);
   const p = view.players[owner];
-  if (pr.produced) {
-    return `<div class="prow done" data-prog="${pr.id}" title="${esc(ev.name)} (produced)"><span class="pno sm">${ev.id}</span>${arenaIcon(ev)}<b>${esc(ev.name)}</b>${CHECK}</div>`;
-  }
   const missing = missingFor(ev, p.assets);
   const cur = missing <= ev.penalty_scores.length ? missing : null;
   const small = p.arena.len < rules().arena.squares_required_by_event_size[ev.size];
-  return `<div class="prow detail" data-prog="${pr.id}" title="${esc(ev.name)}">
-    <div class="pr1"><span class="pno sm">${ev.id}</span><span class="${small ? 'too-small' : ''}" title="${small ? 'Arena too small' : ''}">${arenaIcon(ev)}</span><b>${esc(ev.name)}</b>${falloff(ev, cur, true)}</div>
+  return `<div class="prow detail ${pr.produced ? 'done' : ''}" data-prog="${pr.id}" title="${esc(ev.name)}${pr.produced ? ' (produced)' : ''}">
+    <div class="pr1"><span class="pno sm">${ev.id}</span><span class="${small ? 'too-small' : ''}" title="${small ? 'Arena too small' : ''}">${arenaIcon(ev)}</span><b>${esc(ev.name)}</b>${pr.produced ? CHECK : ''}${falloff(ev, cur, true)}</div>
     ${needRow(ev, p.assets, 'xs')}</div>`;
 }
 function anytimeButtons() {
@@ -1117,13 +1138,22 @@ function programsModal() {
       ? `<button class="plist-row" title="${esc(l.text)}" data-h="${on(() => act(l.action))}">${inner}</button>`
       : `<div class="plist-row ${ev.cost > mine.coins ? 'dim' : ''}">${inner}</div>`;
   }).join('');
-  return `<div class="modal" data-h="${on(() => { showPrograms = false; render(); })}"><div class="panel" data-stop>
+  return `<div class="modal" data-h="${on(togglePrograms)}"><div class="panel" data-stop>
     <div class="mhead"><h2>Programs for sale</h2><span class="muted">${view.programs_for_sale.length} left</span><span class="spacer"></span>
-      ${buyable.size ? '<span class="hint">Click one to buy it</span>' : ''}<button class="btn small ghost" data-h="${on(() => { showPrograms = false; render(); })}">Close <kbd>Esc</kbd></button></div>
+      ${buyable.size ? '<span class="hint">Click one to buy it</span>' : ''}<button class="btn small ghost" data-h="${on(togglePrograms)}">Close <kbd>Esc</kbd></button></div>
     <div class="plist-head"><span>No.</span><span>Cost</span><span>Program</span><span class="falloff head">${[0, 1, 2, 3, 4, 5, 6].map((k) => `<span>${k}</span>`).join('')}</span><span></span></div>
     <div class="plist-head" style="padding-top:0;border:0;margin-top:-4px"><span></span><span></span><span></span><span style="text-transform:none;letter-spacing:0">${icon('spectators')} spectators by tokens missing</span><span></span></div>
     <div class="plist-body">${rows || '<div class="hint" style="padding:12px">Sold out</div>'}</div>
     <div class="plist-foot"><span>Faded tokens: ones you don't hold</span><span>Programs can be bought while investing</span></div></div></div>`;
+}
+
+// ---------- markets ----------
+function marketsModal() {
+  const rows = view.markets.map((m, i) => `<div class="mlist-row"><span class="muted">Market ${i + 1}</span><span class="mrow">${m.map((a) => tok(a)).join('') || '<span class="muted">Empty</span>'}</span></div>`).join('');
+  return `<div class="modal" data-h="${on(toggleMarkets)}"><div class="panel narrow" data-stop>
+    <div class="mhead"><h2>Markets</h2><span class="spacer"></span><button class="btn small ghost" data-h="${on(toggleMarkets)}">Close <kbd>Esc</kbd></button></div>
+    <div class="plist-body">${rows}</div>
+    <div class="plist-foot"><span>${view.bag_count} tokens left to draw</span><span>Markets are auctioned while acquiring</span></div></div></div>`;
 }
 
 // ---------- log ----------
@@ -1141,6 +1171,7 @@ function newGame() {
   view = null;
   showLog = false;
   showPrograms = false;
+  showMarkets = false;
   history.replaceState(null, '', location.pathname);
   render();
 }
@@ -1508,8 +1539,12 @@ function render() {
   // Seat clicks only pick a trade partner while building a fresh offer.
   if (ui.trade && (phaseName(view.phase) !== 'Trading' || !view.human_to_act)) ui.trade = null;
   ensureTrade();
+  // Other players' moves redraw the page: keep an open shop scrolled where it was.
+  const scrolled = $app.querySelector('.modal .plist-body')?.scrollTop || 0;
   $app.innerHTML = `<div class="app ${view.replay ? 'replaying' : ''}">${topBar()}${view.replay ? replayBar() : ''}<div class="ring-area" id="ring"></div>${bench()}</div>
-    ${showPrograms ? programsModal() : ''}${showLog ? logDrawer() : ''}`;
+    ${showPrograms ? programsModal() : ''}${showMarkets ? marketsModal() : ''}${showLog ? logDrawer() : ''}`;
+  const shop = $app.querySelector('.modal .plist-body');
+  if (shop) shop.scrollTop = scrolled;
   const ring = document.getElementById('ring');
   const r0 = ring.getBoundingClientRect();
   // Start from the drawn size so the first observation doesn't redraw (and cut off animations).
@@ -1554,8 +1589,14 @@ document.addEventListener('keydown', (e) => {
   if (!view || e.target.matches('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape' && showSupply) { toggleSupply(); return; }
   const k = e.key.toLowerCase();
+  if (e.key === 'Escape' && (showPrograms || showMarkets)) {
+    showPrograms = false;
+    showMarkets = false;
+    render();
+    return;
+  }
   if (playback && (e.key === ' ' || e.key === 'Escape' || e.key === 'Enter')) { e.preventDefault(); skipPlayback(); return; }
-  if (view.replay && !showPrograms && !showLog) {
+  if (view.replay && !showPrograms && !showMarkets && !showLog) {
     const r = view.replay;
     if (e.key === 'ArrowLeft') { e.preventDefault(); if (e.shiftKey) phaseJump(-1); else if (r.step > 0) gotoStep(r.step - 1); return; }
     if (e.key === 'ArrowRight') { e.preventDefault(); if (e.shiftKey) phaseJump(1); else if (r.step < r.total) gotoStep(r.step + 1); return; }
@@ -1566,11 +1607,11 @@ document.addEventListener('keydown', (e) => {
   if (k === 's') { toggleSupply(); return; }
   if (k === 'r') { if (view.replay) exitReplay(); else if (view.history_len) enterReplay(); }
   else if (k === 'u') { if (canUndo()) undo(); }
-  else if (k === 'p') { showPrograms = !showPrograms; render(); }
+  else if (k === 'p') togglePrograms();
+  else if (k === 'm') toggleMarkets();
   else if (k === 'l') toggleLog();
-  else if (e.key === 'Escape' && (showPrograms || showLog || ui.noble !== null || ui.medal)) {
+  else if (e.key === 'Escape' && (showLog || ui.noble !== null || ui.medal)) {
     if (showLog) logSeen = view.log.length;
-    showPrograms = false;
     showLog = false;
     ui.noble = null;
     ui.medal = false;

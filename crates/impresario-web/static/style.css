@@ -221,6 +221,9 @@ button.mk:hover { border-color: var(--ink); }
 .bag { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50% 50% 46% 46%; background: #e3d6bd; color: #6b5a3a; font-weight: 750; }
 .highbid { display: inline-flex; align-items: center; gap: 8px; font-size: 22px; font-weight: 800; }
 .highbid .ic { color: #b08a20; }
+/* watching someone else's turn: the shops stay readable, just not clickable */
+.stage.watch .opt:disabled { opacity: .7; }
+.mkstrip .mk { --tok: max(18px, calc(var(--s) * .26)); gap: 4px; padding: 8px; min-height: 0; min-width: 48px; border-radius: 12px; }
 
 /* trading */
 .stage.trade { justify-content: space-between; align-items: stretch; gap: 10px; padding: 14px 18px; }
@@ -293,7 +296,8 @@ button.pcard:hover { border-color: var(--ink); box-shadow: 0 4px 0 var(--line-st
 /* closing */
 .podium { display: flex; align-items: flex-end; gap: 12px; height: 150px; }
 .podium .step { width: 74px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
-.podium .bar { height: var(--h); width: 100%; border-radius: 10px 10px 0 0; background: color-mix(in srgb, var(--pc) 70%, white); display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 8px; color: #fff; font-size: 18px; }
+/* Even a zero bar has room for its number (38px); --h, 0 to 1, shares out the rest. */
+.podium .bar { height: calc(38px + (100% - 60px) * var(--h)); flex: none; width: 100%; border-radius: 10px 10px 0 0; background: color-mix(in srgb, var(--pc) 70%, white); display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 8px; color: #fff; font-size: 18px; }
 .podium .who { font-weight: 700; font-size: 12.5px; }
 .bigtoks { --tok: 40px; }
 
@@ -313,11 +317,19 @@ button.pcard:hover { border-color: var(--ink); box-shadow: 0 4px 0 var(--line-st
 .seat.me .col-a { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 0 1 230px; }
 .seat.me .col-b { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; }
 .prow { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 10px; background: var(--soft); font-size: 12.5px; }
-.prow.done { opacity: .5; }
+.prow.done { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.prow.done b { color: var(--muted); }
 .prow b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .prow .sc { display: inline-flex; gap: 3px; align-items: center; font-weight: 700; }
 .prow.detail { flex-direction: column; align-items: stretch; gap: 5px; padding: 6px 8px; }
 .prow .pr1 { display: flex; align-items: center; gap: 7px; min-width: 0; }
+/* In the pop-up, a fall-off that leaves no room for the name drops to its own line. */
+.pop .prow .pr1 { flex-wrap: wrap; row-gap: 4px; }
+.pop .prow .pr1 b { min-width: 60px; }
+/* Your own seat takes height from the board, so produced programs stay on one line there. */
+.seat.me .prow.done { flex-flow: row wrap; align-items: center; padding: 4px 8px; }
+.seat.me .prow.done .pr1 { flex: 1 1 130px; }
+.seat.me .prow.done .falloff { display: none; }
 .prow .need { --tok: 18px; gap: 3px; }
 .too-small .arena-ic { color: #c0392b; }
 .falloff.mini { display: inline-grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 23px; gap: 2px; flex: none; }
@@ -355,6 +367,9 @@ button.plist-row:hover { background: var(--soft); box-shadow: inset 0 0 0 1.5px 
 .plist-row .hold { font-size: 12px; color: var(--muted); text-align: right; }
 .plist-row .hold b { color: var(--ink); }
 .plist-foot { border-top: 1px solid var(--line); padding: 8px 14px; font-size: 12px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
+.modal > .panel.narrow { width: min(420px, 100%); }
+.mlist-row > .muted { width: 62px; flex: none; }
+.mlist-row { display: flex; align-items: center; gap: 16px; padding: 9px 12px; --tok: 32px; }
 
 /* ---------- log drawer ---------- */
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 100%); background: var(--bg); border-left: 1px solid var(--line); box-shadow: -14px 0 34px rgba(60,40,10,.14); z-index: 35; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
@@ -414,8 +429,16 @@ button.plist-row:hover { background: var(--soft); box-shadow: inset 0 0 0 1.5px 
 .gamemenu summary::-webkit-details-marker { display: none; }
 .gamemenu .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 6px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0, 0, 0, .12); white-space: nowrap; }
 .gamemenu .menu .btn { justify-content: flex-start; text-align: left; color: var(--ink); }
+@media (max-width: 1000px) {
+  .bar { flex-wrap: wrap; }
+}
+@media (min-width: 901px) and (max-width: 1150px) {
+  .tracker .phases { min-width: 280px; }
+}
 @media (max-width: 1150px) {
-  .bar { gap: 12px; }
+  .bar { gap: 8px; }
+  .bar kbd { display: none; }
+  .tracker { gap: 12px; }
   .brand { display: none; }
 }
 
