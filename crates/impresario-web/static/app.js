@@ -52,6 +52,7 @@ let handlers = [];
 let showPrograms = false;
 let showMarkets = false;
 let showLog = false;
+let showSupply = false; // the panel under the Supply button; stays open while playing
 let logSeen = 0; // log entries before this index have been seen in the drawer
 let ringObserver = null;
 let replaySeq = 0; // discards step views that arrive after a newer request
@@ -495,6 +496,7 @@ function topBar() {
     <button class="iconbtn" data-h="${on(togglePrograms)}" title="Programs for sale">Programs <kbd>P</kbd></button>
     <button class="iconbtn" data-h="${on(toggleMarkets)}" title="Tokens up for auction">Markets <kbd>M</kbd></button>
     <button class="iconbtn" data-h="${on(toggleLog)}" title="Log">Log ${unseen && !showLog ? `<span class="badge">${unseen > 99 ? '99+' : unseen}</span>` : ''}<kbd>L</kbd></button>
+    ${supplyButton()}
     <span class="gamebtns">
       ${view.replay ? '' : `<button class="btn small" ${canUndo() ? `data-h="${on(undo)}"` : 'disabled'} title="Take back your last move (U)">Undo</button>
       <button class="btn small" ${view.history_len ? `data-h="${on(enterReplay)}"` : 'disabled'} title="Step through the game so far (R)">Replay</button>`}
@@ -504,6 +506,27 @@ function topBar() {
         <button class="btn small ghost" data-h="${on(leaveOnline)}">Leave game</button>` : `<button class="btn small ghost" data-h="${on(pickSaveFile)}" title="Open a saved game file">Load from file</button>
         <button class="btn small ghost" data-h="${on(newGame)}">New game</button>`}
         <label class="speedpick" title="How moves are played back">Animations <select class="input" id="speed">${Object.keys(SPEEDS).map((k) => `<option value="${k}" ${k === speed ? 'selected' : ''}>${SPEED_LABEL[k]}</option>`).join('')}</select></label></div></details></span></div>`;
+}
+
+// What's left in the shared supply: the counts show on the button, and the
+// panel under it lists the tokens still to be drawn, by type. It isn't a modal,
+// so it can stay open while bidding or watching.
+function supplyButton() {
+  const medals = view.supply.medals;
+  const total = rules().assets.total;
+  const cells = Object.keys(TOKENS).filter((a) => total[a]).map((a) => {
+    const left = view.bag_tokens[a] || 0;
+    return `<span class="sup-cell ${left ? '' : 'out'}" title="${a}: ${left} of ${total[a]} left to draw">${tok(a)}<b>${left}</b><small>/ ${total[a]}</small></span>`;
+  }).join('');
+  const panel = `<div class="sup-panel"><div class="sup-row"><span class="sup-medal">${icon('medal')}</span><span>Medals</span><span class="spacer"></span><b>${medals}</b><small>/ ${rules().supply.medals}</small></div>
+      <div class="sup-row"><span>Tiles left to draw</span><span class="spacer"></span><b>${view.bag_count}</b><small>/ ${sumMap(total)}</small></div>
+      <div class="sup-grid">${cells}</div></div>`;
+  return `<span class="supply"><button class="iconbtn ${showSupply ? 'open' : ''}" aria-expanded="${showSupply}" data-h="${on(toggleSupply)}" title="Left in the supply: ${medals} medals, ${view.bag_count} tiles to draw"><span class="word">Supply</span>
+      <span class="sup-n">${icon('medal')}${medals}</span><span class="bag mini">${view.bag_count}</span><kbd>S</kbd></button>${showSupply ? panel : ''}</span>`;
+}
+function toggleSupply() {
+  showSupply = !showSupply;
+  render();
 }
 
 // ---------- save, load, undo, step through ----------
@@ -1150,6 +1173,7 @@ function newGame() {
   if (window.impresarioOnline) { leaveOnline(); return; }
   replaySeq++;
   stopPlayback();
+  showSupply = false;
   lastMoves = {};
   view = null;
   showLog = false;
@@ -1583,6 +1607,7 @@ document.addEventListener('change', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.id === 'joincode') { joinByCode(); return; }
   if (!view || e.target.matches('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape' && showSupply) { toggleSupply(); return; }
   const k = e.key.toLowerCase();
   if (e.key === 'Escape' && (showPrograms || showMarkets)) {
     showPrograms = false;
@@ -1599,6 +1624,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'End') { gotoStep(r.total); return; }
     if (e.key === 'Escape') { exitReplay(); return; }
   }
+  if (k === 's') { toggleSupply(); return; }
   if (k === 'r') { if (view.replay) exitReplay(); else if (view.history_len) enterReplay(); }
   else if (k === 'u') { if (canUndo()) undo(); }
   else if (k === 'p') togglePrograms();
