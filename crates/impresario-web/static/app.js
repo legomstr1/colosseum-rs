@@ -1044,7 +1044,7 @@ function closingStage(take) {
   const results = view.players.map((p) => [p.id, p.last_event && p.last_event.round === view.round ? p.last_event.spectators : 0])
     .sort((a, b) => b[1] - a[1]);
   const top = Math.max(1, results[0][1]);
-  const podium = `<div class="podium">${results.map(([i, s]) => `<div class="step" style="--pc:${pColor(i)};--h:${Math.max(14, (100 * s) / top)}%">
+  const podium = `<div class="podium">${results.map(([i, s]) => `<div class="step" style="--pc:${pColor(i)};--h:${s / top}">
     <span class="who">${youOr(i)}</span><span class="bar">${ph.podium_winner === i ? icon('podium') : ''}<b>${s || '–'}</b></span></div>`).join('')}</div>`;
   const pick = (list) => `<span class="toks bigtoks">${list.map((l) => `<button class="tokbtn" title="${esc(l.text)}" data-h="${on(() => act(l.action))}">${tok(body(l.action).asset)}</button>`).join('')}</span>`;
   return `${podium}
@@ -1062,20 +1062,18 @@ function gameOverInner() {
 function extras(p) {
   return `${p.loge ? `<span title="Emperor's loge">${icon('loge')}</span>` : ''}${repeatIcon('ticket', p.season_tickets, 'season tickets')}${repeatIcon('medal', p.medals, 'medals')}${repeatIcon('podium', p.podiums, 'podiums')}`;
 }
-// A held program. Unproduced ones show the tokens it needs (faded: not held)
-// and its spectator fall-off with the score the owner would get now
-// highlighted; the arena outline turns red when the owner's arena is too small.
+// A held program: the tokens it needs (faded: not held) and its spectator
+// fall-off with the score the owner would get now highlighted; the arena
+// outline turns red when the owner's arena is too small.
+// Produced ones (ticked) show the same, since an event can be produced again.
 function programRow(pr, owner) {
   const ev = event(pr.id);
   const p = view.players[owner];
-  if (pr.produced) {
-    return `<div class="prow done" data-prog="${pr.id}" title="${esc(ev.name)} (produced)"><span class="pno sm">${ev.id}</span>${arenaIcon(ev)}<b>${esc(ev.name)}</b>${CHECK}</div>`;
-  }
   const missing = missingFor(ev, p.assets);
   const cur = missing <= ev.penalty_scores.length ? missing : null;
   const small = p.arena.len < rules().arena.squares_required_by_event_size[ev.size];
-  return `<div class="prow detail" data-prog="${pr.id}" title="${esc(ev.name)}">
-    <div class="pr1"><span class="pno sm">${ev.id}</span><span class="${small ? 'too-small' : ''}" title="${small ? 'Arena too small' : ''}">${arenaIcon(ev)}</span><b>${esc(ev.name)}</b>${falloff(ev, cur, true)}</div>
+  return `<div class="prow detail ${pr.produced ? 'done' : ''}" data-prog="${pr.id}" title="${esc(ev.name)}${pr.produced ? ' (produced)' : ''}">
+    <div class="pr1"><span class="pno sm">${ev.id}</span><span class="${small ? 'too-small' : ''}" title="${small ? 'Arena too small' : ''}">${arenaIcon(ev)}</span><b>${esc(ev.name)}</b>${pr.produced ? CHECK : ''}${falloff(ev, cur, true)}</div>
     ${needRow(ev, p.assets, 'xs')}</div>`;
 }
 function anytimeButtons() {
