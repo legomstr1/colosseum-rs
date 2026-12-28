@@ -21,6 +21,9 @@ const INDEX_HTML: &str = include_str!("../static/index.html");
 const APP_JS: &str = include_str!("../static/app.js");
 const ICONS_JS: &str = include_str!("../static/icons.js");
 const STYLE_CSS: &str = include_str!("../static/style.css");
+const FAVICON_ICO: &[u8] = include_bytes!("../static/favicon.ico");
+const FAVICON_SVG: &str = include_str!("../static/favicon.svg");
+const TOUCH_ICON: &[u8] = include_bytes!("../static/apple-touch-icon.png");
 
 #[derive(Parser)]
 #[command(name = "impresario-web", about = "Play Impresario in the browser")]
@@ -142,7 +145,7 @@ async fn api(
         .into_response()
 }
 
-fn asset(content_type: &'static str, body: &'static str) -> Response {
+fn asset(content_type: &'static str, body: impl IntoResponse) -> Response {
     // no-cache: after a rebuild the browser must not keep the old page.
     (
         [
@@ -187,6 +190,18 @@ async fn main() {
         .route(
             "/style.css",
             get(|| async { asset("text/css; charset=utf-8", STYLE_CSS) }),
+        )
+        .route(
+            "/favicon.ico",
+            get(|| async { asset("image/x-icon", FAVICON_ICO) }),
+        )
+        .route(
+            "/favicon.svg",
+            get(|| async { asset("image/svg+xml", FAVICON_SVG) }),
+        )
+        .route(
+            "/apple-touch-icon.png",
+            get(|| async { asset("image/png", TOUCH_ICON) }),
         )
         .route("/api/{*rest}", get(api).post(api))
         .with_state(api_state);
