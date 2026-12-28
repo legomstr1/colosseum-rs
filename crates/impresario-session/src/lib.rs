@@ -263,6 +263,9 @@ pub struct View<'a> {
     supply: &'a impresario_engine::Supply,
     stars: Vec<(impresario_engine::Asset, Option<PlayerId>)>,
     bag_count: usize,
+    /// How many of each token are left to draw. Counts only: the draw order
+    /// is secret.
+    bag_tokens: impresario_engine::Assets,
     legal: Vec<LegalAction>,
     log: &'a [LogEntry],
     game_over: bool,
@@ -354,6 +357,7 @@ fn view_with<'a>(id: &'a str, s: &'a Session, replay: Option<ReplayInfo>) -> Vie
         supply: g.supply(),
         stars: g.stars().iter().map(|(a, h)| (*a, *h)).collect(),
         bag_count: g.bag().len() + g.green_pool().len(),
+        bag_tokens: g.bag().iter().chain(g.green_pool()).copied().collect(),
         legal,
         log: &s.log,
         game_over: g.is_over(),
@@ -681,5 +685,45 @@ impl Api {
         )
         .map_err(|e| err(500, e))?;
         json(view_with(id, s, None))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use impresario_engine::agent::{Agent, GreedyAgent};
+
+    /// The view's token counts, the markets, the hands and the tokens out of
+    /// the game add up to the whole set through a full game.
+    #[test]
+    fn bag_tokens_count_what_is_left_to_draw() {
+        let config = Arc::new(GameConfig::embedded());
+        let game = Game::new(config.clone(), 3, 7).unwrap();
+        let mut s = Session {
+            game,
+            seats: vec![SeatKind::Human; 3],
+            bots: Vec::new(),
+            log: Vec::new(),
+            online: None,
+        };
+        let mut agents: Vec<GreedyAgent> = (1..4).map(GreedyAgent::new).collect();
+        while let Some(p) = s.game.current_player() {
+            let view = serde_json::to_value(view_with("t", &s, None)).unwrap();
+            let left = &view["bag_tokens"];
+            let sum: u64 = left.as_object().unwrap().values().map(|n| n.as_u64().unwrap()).sum();
+            assert_eq!(Some(sum), view["bag_count"].as_u64());
+            for (a, total) in &config.rules.assets.total {
+                if !a.is_standard() {
+                    continue;
+                }
+                let seen: u32 = s.game.players().iter().map(|p| p.assets.count(*a)).sum::<u32>()
+                    + s.game.markets().iter().flatten().filter(|t| *t == a).count() as u32
+                    + s.game.discarded().count(*a);
+                let left = left[format!("{a:?}")].as_u64().unwrap_or(0) as u32;
+                assert_eq!(left + seen, *total, "{a:?}");
+            }
+            let action = agents[p.0].choose_action(&s.game, &s.game.legal_actions());
+            s.game.apply(action).unwrap();
+        }
     }
 }
