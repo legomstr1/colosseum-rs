@@ -12,8 +12,8 @@ mod phases;
 
 pub use model::Params;
 
-use colosseum_engine::agent::{Agent, GreedyAgent};
-use colosseum_engine::{Action, Asset, Game, Phase};
+use impresario_engine::agent::{Agent, GreedyAgent};
+use impresario_engine::{Action, Asset, Game, Phase};
 use model::Model;
 
 pub struct PlannerAgent {
@@ -71,8 +71,8 @@ impl Agent for PlannerAgent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use colosseum_engine::agent::{RandomAgent, play_out};
-    use colosseum_engine::GameConfig;
+    use impresario_engine::agent::{RandomAgent, play_out};
+    use impresario_engine::GameConfig;
     use std::sync::Arc;
 
     #[test]

@@ -1,0 +1,53 @@
+# Online play (docs/ONLINE.md). Build the page first:
+#   crates/impresario-wasm/build.sh        # writes dist/ at the repo root
+#   cd crates/impresario-worker && npx wrangler dev
+name = "impresario"
+main = "build/index.js"
+compatibility_date = "2026-11-01"
+# Served only at the custom domain, whose DNS record and certificate
+# `wrangler deploy` creates.
+workers_dev = false
+preview_urls = false
+
+[[routes]]
+pattern = "impresario.arc5.io"
+custom_domain = true
+
+[build]
+command = "worker-build --release"
+
+# The page and the WebAssembly engine. Asset requests are free and never
+# run the Worker.
+[assets]
+directory = "../../dist"
+
+# Seconds the seat to act may sit empty before the live-input bot plays it.
+# The shared password is a secret: `npx wrangler secret put SITE_PASSWORD`,
+# or SITE_PASSWORD=... in .dev.vars (gitignored) for `wrangler dev`.
+[vars]
+STANDIN_SECONDS = "120"
+
+[[durable_objects.bindings]]
+name = "GAMES"
+class_name = "GameRoom"
+
+[[durable_objects.bindings]]
+name = "LIMITER"
+class_name = "LoginLimiter"
+
+# The free plan only allows SQLite-backed Durable Objects.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameRoom"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["LoginLimiter"]
+
+# Finished games (docs/ONLINE.md). Locally: npx wrangler d1 migrations apply impresario --local
+# New migrations go live with: npx wrangler d1 migrations apply impresario --remote
+[[d1_databases]]
+binding = "DB"
+database_name = "impresario"
+database_id = "5f57d5a7-cd0d-4d9d-99ad-ed192c8807fd"
+migrations_dir = "migrations"

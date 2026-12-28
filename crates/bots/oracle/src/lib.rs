@@ -27,8 +27,8 @@ mod trade;
 
 pub use model::Params;
 
-use colosseum_engine::agent::Agent;
-use colosseum_engine::{Acquiring, Action, Asset, Game, Phase, Side};
+use impresario_engine::agent::Agent;
+use impresario_engine::{Acquiring, Action, Asset, Game, Phase, Side};
 use model::{Ctx, Hyp, Tables};
 use trade::TradeMemory;
 
@@ -376,7 +376,7 @@ impl Agent for OracleAgent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use colosseum_engine::GameConfig;
+    use impresario_engine::GameConfig;
     use std::sync::Arc;
 
     fn play(n: usize, seed: u64, all_oracle: bool) -> Game {
@@ -387,7 +387,7 @@ mod tests {
                 if all_oracle || i % 2 == 0 {
                     Box::new(OracleAgent::new(seed + i as u64))
                 } else {
-                    Box::new(colosseum_engine::agent::GreedyAgent::new(seed + i as u64))
+                    Box::new(impresario_engine::agent::GreedyAgent::new(seed + i as u64))
                 }
             })
             .collect();

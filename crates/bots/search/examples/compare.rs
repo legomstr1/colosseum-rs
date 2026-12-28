@@ -4,12 +4,12 @@
 //! (1) at each kind of searched decision, how often the search overrode
 //! the base bot and with what, and (2) end-of-game stats per side.
 //!
-//! cargo run --release -p colosseum-bot-search --example compare -- [games] [rollout bot]
+//! cargo run --release -p impresario-bot-search --example compare -- [games] [rollout bot]
 
-use colosseum_bot_search::{Config, Decision, SearchAgent, make_bot};
-use colosseum_engine::agent::Agent;
-use colosseum_engine::rng::Rng;
-use colosseum_engine::{Game, GameConfig, GameEvent};
+use impresario_bot_search::{Config, Decision, SearchAgent, make_bot};
+use impresario_engine::agent::Agent;
+use impresario_engine::rng::Rng;
+use impresario_engine::{Game, GameConfig, GameEvent};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

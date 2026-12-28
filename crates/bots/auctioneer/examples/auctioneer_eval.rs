@@ -1,9 +1,9 @@
 //! Plays the auctioneer against GreedyAgent and RandomAgent.
-//! `cargo run --release -p colosseum-bot-auctioneer --example auctioneer_eval [games_per_cell]`
+//! `cargo run --release -p impresario-bot-auctioneer --example auctioneer_eval [games_per_cell]`
 
-use colosseum_bot_auctioneer::{AuctioneerAgent, Params};
-use colosseum_engine::agent::{Agent, GreedyAgent, RandomAgent};
-use colosseum_engine::{Action, Game, GameConfig};
+use impresario_bot_auctioneer::{AuctioneerAgent, Params};
+use impresario_engine::agent::{Agent, GreedyAgent, RandomAgent};
+use impresario_engine::{Action, Game, GameConfig};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -83,9 +83,9 @@ fn run(config: &Arc<GameConfig>, n: usize, seat: usize, opp: &str, seed: u64) ->
         assert!(guard < 200_000);
     }
     if std::env::var("DIAG").is_ok() {
-        let f = |q: &colosseum_engine::PlayerState| format!("best {:3} prog {} arena {} tix {} loge {} coins {:3} med {}", q.best_score, q.programs.len(), q.arena.len, q.season_tickets, q.loge as u8, q.coins, q.medals);
+        let f = |q: &impresario_engine::PlayerState| format!("best {:3} prog {} arena {} tix {} loge {} coins {:3} med {}", q.best_score, q.programs.len(), q.arena.len, q.season_tickets, q.loge as u8, q.coins, q.medals);
         let o: Vec<String> = game.players().iter().filter(|q| q.id.0 != seat).map(f).collect();
-        println!("DIAG me[{}] others[{}]", f(game.player(colosseum_engine::PlayerId(seat))), o.join(" | "));
+        println!("DIAG me[{}] others[{}]", f(game.player(impresario_engine::PlayerId(seat))), o.join(" | "));
     }
     let ranking = game.ranking();
     let top = game.player(ranking[0]);

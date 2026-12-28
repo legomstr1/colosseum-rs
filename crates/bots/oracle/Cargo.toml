@@ -1,15 +1,15 @@
 [package]
-name = "colosseum-bot-oracle"
+name = "impresario-bot-oracle"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Colosseum bot: Cheap lookahead search"
+description = "Impresario bot: Cheap lookahead search"
 
 [dependencies]
-colosseum-engine.workspace = true
+impresario-engine.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
-colosseum-bot-planner = { path = "../planner" }
-colosseum-bot-auctioneer = { path = "../auctioneer" }
-colosseum-bot-trader = { path = "../trader" }
+impresario-bot-planner = { path = "../planner" }
+impresario-bot-auctioneer = { path = "../auctioneer" }
+impresario-bot-trader = { path = "../trader" }

@@ -21,9 +21,9 @@
 //!   more than the 3 points a medal adds; for coins only when the final
 //!   event, or any auction at all, can't be paid for otherwise.
 
-use colosseum_engine::agent::Agent;
-use colosseum_engine::rng::Rng;
-use colosseum_engine::{Action, Asset, Assets, EventDef, Game, Phase, PlayerId, Side, TradeTerms};
+use impresario_engine::agent::Agent;
+use impresario_engine::rng::Rng;
+use impresario_engine::{Action, Asset, Assets, EventDef, Game, Phase, PlayerId, Side, TradeTerms};
 use std::collections::HashSet;
 
 /// How many of the best for-sale events count as "the top events".

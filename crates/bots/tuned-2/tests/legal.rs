@@ -2,9 +2,9 @@
 //! and never asks for a Joker without giving more tokens than it asks for
 //! or paying coins.
 
-use colosseum_bot_tuned_2::Tuned2Agent;
-use colosseum_engine::agent::Agent;
-use colosseum_engine::{Action, Asset, Game, GameConfig, Phase};
+use impresario_bot_tuned_2::Tuned2Agent;
+use impresario_engine::agent::Agent;
+use impresario_engine::{Action, Asset, Game, GameConfig, Phase};
 use std::sync::Arc;
 
 #[test]
@@ -18,7 +18,7 @@ fn plays_legal_games_with_considerate_offers() {
                     if i % 2 == 0 {
                         Box::new(Tuned2Agent::new(seed + i as u64))
                     } else {
-                        Box::new(colosseum_bot_house::HouseAgent::new(seed + i as u64))
+                        Box::new(impresario_bot_house::HouseAgent::new(seed + i as u64))
                     }
                 })
                 .collect();
@@ -44,10 +44,10 @@ fn plays_legal_games_with_considerate_offers() {
 /// or more coins asked) in that round.
 #[test]
 fn never_follows_a_refusal_with_a_worse_offer() {
-    use colosseum_engine::Assets;
-    use colosseum_engine::event::GameEvent;
+    use impresario_engine::Assets;
+    use impresario_engine::event::GameEvent;
     let within = |a: &Assets, b: &Assets| a.iter().all(|(x, n)| n <= b.count(x));
-    let net = |t: &colosseum_engine::TradeTerms| t.receive_coins as i64 - t.give_coins as i64;
+    let net = |t: &impresario_engine::TradeTerms| t.receive_coins as i64 - t.give_coins as i64;
     let config = Arc::new(GameConfig::embedded());
     let mut refusals = 0;
     for n in 3..=5 {
@@ -58,13 +58,13 @@ fn never_follows_a_refusal_with_a_worse_offer() {
                     if i % 2 == 0 {
                         Box::new(Tuned2Agent::new(seed + i as u64))
                     } else {
-                        Box::new(colosseum_bot_house::HouseAgent::new(seed + i as u64))
+                        Box::new(impresario_bot_house::HouseAgent::new(seed + i as u64))
                     }
                 })
                 .collect();
             // (round, from, to, terms) of refused offers.
-            let mut refused: Vec<(u32, usize, usize, colosseum_engine::TradeTerms)> = Vec::new();
-            let mut last: Option<(usize, usize, colosseum_engine::TradeTerms)> = None;
+            let mut refused: Vec<(u32, usize, usize, impresario_engine::TradeTerms)> = Vec::new();
+            let mut last: Option<(usize, usize, impresario_engine::TradeTerms)> = None;
             while let Some(p) = game.current_player() {
                 let legal = game.legal_actions();
                 let a = agents[p.0].choose_action(&game, &legal);

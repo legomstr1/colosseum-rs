@@ -16,7 +16,7 @@ impl PlayerState {
     pub fn new(name: String) -> Self {
         Self {
             name,
-            coins: 30, // Starting coins in Colosseum
+            coins: 30, // Starting coins in Impresario
             assets: Vec::new(),
             arena_level: 0,
             podiums: 0,

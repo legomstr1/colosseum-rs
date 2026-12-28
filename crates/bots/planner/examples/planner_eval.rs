@@ -1,9 +1,9 @@
 //! Plays the planner against GreedyAgent and RandomAgent.
 //! Usage: eval [games_per_cell] [greedy|random|both] [key=value params...]
 
-use colosseum_bot_planner::{Params, PlannerAgent};
-use colosseum_engine::agent::{Agent, GreedyAgent, RandomAgent};
-use colosseum_engine::{Game, GameConfig};
+use impresario_bot_planner::{Params, PlannerAgent};
+use impresario_engine::agent::{Agent, GreedyAgent, RandomAgent};
+use impresario_engine::{Game, GameConfig};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

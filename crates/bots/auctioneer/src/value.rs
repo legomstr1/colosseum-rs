@@ -2,8 +2,8 @@
 //! player's holdings are worth, and so what a lot, a program or a trade is
 //! worth in the same currency.
 
-use colosseum_engine::config::EventDef;
-use colosseum_engine::{Asset, Assets, Game, PlayerId, PlayerState, Phase};
+use impresario_engine::config::EventDef;
+use impresario_engine::{Asset, Assets, Game, PlayerId, PlayerState, Phase};
 
 /// Tunable heuristics (not game data: rules come from the engine config).
 #[derive(Clone, Debug)]

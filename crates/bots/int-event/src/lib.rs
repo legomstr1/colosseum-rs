@@ -7,8 +7,8 @@ mod params;
 pub use crate::core::Core;
 pub use params::Params;
 
-use colosseum_engine::agent::Agent;
-use colosseum_engine::{Action, Game};
+use impresario_engine::agent::Agent;
+use impresario_engine::{Action, Game};
 
 pub struct IntEventAgent(pub Core);
 

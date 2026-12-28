@@ -1,6 +1,6 @@
-use colosseum_bot_planner::PlannerAgent;
-use colosseum_engine::agent::{Agent, GreedyAgent};
-use colosseum_engine::{Game, GameConfig};
+use impresario_bot_planner::PlannerAgent;
+use impresario_engine::agent::{Agent, GreedyAgent};
+use impresario_engine::{Game, GameConfig};
 use std::sync::Arc;
 fn main() {
     let seed: u64 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(1000);

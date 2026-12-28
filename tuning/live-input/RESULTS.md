@@ -47,4 +47,4 @@ large handicap against anyone else, and people aren't house bots.
 
 - `descend.py`: coordinate-descent tuner (`descend.log` has every batch, `best.txt` the result).
 - `batch1-3.txt`, `search1-4.txt`, `vs_search.txt`: raw sweep outputs.
-- Harness: `cargo run --release -p colosseum-bot-live-input --example sweep -- --games 2000 --field "house" --variants "house;core"` (options are listed at the top of `crates/bots/live-input/examples/sweep.rs`).
+- Harness: `cargo run --release -p impresario-bot-live-input --example sweep -- --games 2000 --field "house" --variants "house;core"` (options are listed at the top of `crates/bots/live-input/examples/sweep.rs`).

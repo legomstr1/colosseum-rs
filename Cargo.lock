@@ -218,255 +218,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
 
 [[package]]
-name = "colosseum-bot-auctioneer"
-version = "0.1.0"
-dependencies = [
- "colosseum-engine",
-]
-
-[[package]]
-name = "colosseum-bot-chameleon"
-version = "0.1.0"
-dependencies = [
- "colosseum-bot-auctioneer",
- "colosseum-bot-planner",
- "colosseum-bot-trader",
- "colosseum-engine",
-]
-
-[[package]]
-name = "colosseum-bot-house"
-version = "0.1.0"
-dependencies = [
- "colosseum-engine",
-]
-
-[[package]]
-name = "colosseum-bot-int-event"
-version = "0.1.0"
-dependencies = [
- "colosseum-bot-house",
- "colosseum-engine",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "colosseum-bot-live-input"
-version = "0.1.0"
-dependencies = [
- "colosseum-bot-auctioneer",
- "colosseum-bot-chameleon",
- "colosseum-bot-house",
- "colosseum-bot-int-event",
- "colosseum-bot-maestro",
- "colosseum-bot-oracle",
- "colosseum-bot-planner",
- "colosseum-bot-search",
- "colosseum-bot-showman",
- "colosseum-bot-trader",
- "colosseum-bot-tuned-1",
- "colosseum-bot-tuned-2",
- "colosseum-engine",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "colosseum-bot-maestro"
-version = "0.1.0"
-dependencies = [
- "colosseum-bot-auctioneer",
- "colosseum-bot-planner",
- "colosseum-bot-trader",
- "colosseum-engine",
-]
-
-[[package]]
-name = "colosseum-bot-oracle"
-version = "0.1.0"
-dependencies = [
- "colosseum-bot-auctioneer",
- "colosseum-bot-planner",
- "colosseum-bot-trader",
- "colosseum-engine",
- "serde",
-]
-
-[[package]]
-name = "colosseum-bot-planner"
-version = "0.1.0"
-dependencies = [
- "colosseum-engine",
-]
-
-[[package]]
-name = "colosseum-bot-rollout"
-version = "0.1.0"
-dependencies = [
- "colosseum-engine",
- "serde_json",
-]
-
-[[package]]
-name = "colosseum-bot-search"
-version = "0.1.0"
-dependencies = [
- "colosseum-bot-chameleon",
- "colosseum-bot-house",
- "colosseum-bot-maestro",
- "colosseum-bot-oracle",
- "colosseum-engine",
-]
-
-[[package]]
-name = "colosseum-bot-showman"
-version = "0.1.0"
-dependencies = [
- "colosseum-engine",
-]
-
-[[package]]
-name = "colosseum-bot-trader"
-version = "0.1.0"
-dependencies = [
- "colosseum-engine",
-]
-
-[[package]]
-name = "colosseum-bot-tuned-1"
-version = "0.1.0"
-dependencies = [
- "colosseum-bot-house",
- "colosseum-engine",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "colosseum-bot-tuned-2"
-version = "0.1.0"
-dependencies = [
- "colosseum-bot-house",
- "colosseum-engine",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "colosseum-cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "colosseum-engine",
-]
-
-[[package]]
-name = "colosseum-engine"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "serde_yml",
-]
-
-[[package]]
-name = "colosseum-session"
-version = "0.1.0"
-dependencies = [
- "colosseum-engine",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "colosseum-tournament"
-version = "0.1.0"
-dependencies = [
- "clap",
- "colosseum-bot-auctioneer",
- "colosseum-bot-chameleon",
- "colosseum-bot-house",
- "colosseum-bot-int-event",
- "colosseum-bot-live-input",
- "colosseum-bot-maestro",
- "colosseum-bot-oracle",
- "colosseum-bot-planner",
- "colosseum-bot-rollout",
- "colosseum-bot-search",
- "colosseum-bot-showman",
- "colosseum-bot-trader",
- "colosseum-bot-tuned-1",
- "colosseum-bot-tuned-2",
- "colosseum-engine",
- "serde_json",
-]
-
-[[package]]
-name = "colosseum-trainer"
-version = "0.1.0"
-dependencies = [
- "clap",
- "colosseum-bot-chameleon",
- "colosseum-bot-house",
- "colosseum-bot-maestro",
- "colosseum-bot-oracle",
- "colosseum-engine",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "colosseum-wasm"
-version = "0.1.0"
-dependencies = [
- "colosseum-bot-live-input",
- "colosseum-engine",
- "colosseum-session",
- "js-sys",
- "serde_json",
- "wasm-bindgen",
-]
-
-[[package]]
-name = "colosseum-web"
-version = "0.1.0"
-dependencies = [
- "axum",
- "clap",
- "colosseum-bot-auctioneer",
- "colosseum-bot-chameleon",
- "colosseum-bot-house",
- "colosseum-bot-int-event",
- "colosseum-bot-live-input",
- "colosseum-bot-maestro",
- "colosseum-bot-oracle",
- "colosseum-bot-planner",
- "colosseum-bot-rollout",
- "colosseum-bot-search",
- "colosseum-bot-showman",
- "colosseum-bot-trader",
- "colosseum-bot-tuned-1",
- "colosseum-bot-tuned-2",
- "colosseum-engine",
- "colosseum-session",
- "tokio",
-]
-
-[[package]]
-name = "colosseum-worker"
-version = "0.1.0"
-dependencies = [
- "colosseum-engine",
- "hmac",
- "serde",
- "serde-wasm-bindgen",
- "serde_json",
- "sha2",
- "worker",
-]
-
-[[package]]
 name = "cpufeatures"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -794,6 +545,255 @@ checksum = "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714"
 dependencies = [
  "icu_normalizer",
  "icu_properties",
+]
+
+[[package]]
+name = "impresario-bot-auctioneer"
+version = "0.1.0"
+dependencies = [
+ "impresario-engine",
+]
+
+[[package]]
+name = "impresario-bot-chameleon"
+version = "0.1.0"
+dependencies = [
+ "impresario-bot-auctioneer",
+ "impresario-bot-planner",
+ "impresario-bot-trader",
+ "impresario-engine",
+]
+
+[[package]]
+name = "impresario-bot-house"
+version = "0.1.0"
+dependencies = [
+ "impresario-engine",
+]
+
+[[package]]
+name = "impresario-bot-int-event"
+version = "0.1.0"
+dependencies = [
+ "impresario-bot-house",
+ "impresario-engine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "impresario-bot-live-input"
+version = "0.1.0"
+dependencies = [
+ "impresario-bot-auctioneer",
+ "impresario-bot-chameleon",
+ "impresario-bot-house",
+ "impresario-bot-int-event",
+ "impresario-bot-maestro",
+ "impresario-bot-oracle",
+ "impresario-bot-planner",
+ "impresario-bot-search",
+ "impresario-bot-showman",
+ "impresario-bot-trader",
+ "impresario-bot-tuned-1",
+ "impresario-bot-tuned-2",
+ "impresario-engine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "impresario-bot-maestro"
+version = "0.1.0"
+dependencies = [
+ "impresario-bot-auctioneer",
+ "impresario-bot-planner",
+ "impresario-bot-trader",
+ "impresario-engine",
+]
+
+[[package]]
+name = "impresario-bot-oracle"
+version = "0.1.0"
+dependencies = [
+ "impresario-bot-auctioneer",
+ "impresario-bot-planner",
+ "impresario-bot-trader",
+ "impresario-engine",
+ "serde",
+]
+
+[[package]]
+name = "impresario-bot-planner"
+version = "0.1.0"
+dependencies = [
+ "impresario-engine",
+]
+
+[[package]]
+name = "impresario-bot-rollout"
+version = "0.1.0"
+dependencies = [
+ "impresario-engine",
+ "serde_json",
+]
+
+[[package]]
+name = "impresario-bot-search"
+version = "0.1.0"
+dependencies = [
+ "impresario-bot-chameleon",
+ "impresario-bot-house",
+ "impresario-bot-maestro",
+ "impresario-bot-oracle",
+ "impresario-engine",
+]
+
+[[package]]
+name = "impresario-bot-showman"
+version = "0.1.0"
+dependencies = [
+ "impresario-engine",
+]
+
+[[package]]
+name = "impresario-bot-trader"
+version = "0.1.0"
+dependencies = [
+ "impresario-engine",
+]
+
+[[package]]
+name = "impresario-bot-tuned-1"
+version = "0.1.0"
+dependencies = [
+ "impresario-bot-house",
+ "impresario-engine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "impresario-bot-tuned-2"
+version = "0.1.0"
+dependencies = [
+ "impresario-bot-house",
+ "impresario-engine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "impresario-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "impresario-engine",
+]
+
+[[package]]
+name = "impresario-engine"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "serde_yml",
+]
+
+[[package]]
+name = "impresario-session"
+version = "0.1.0"
+dependencies = [
+ "impresario-engine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "impresario-tournament"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "impresario-bot-auctioneer",
+ "impresario-bot-chameleon",
+ "impresario-bot-house",
+ "impresario-bot-int-event",
+ "impresario-bot-live-input",
+ "impresario-bot-maestro",
+ "impresario-bot-oracle",
+ "impresario-bot-planner",
+ "impresario-bot-rollout",
+ "impresario-bot-search",
+ "impresario-bot-showman",
+ "impresario-bot-trader",
+ "impresario-bot-tuned-1",
+ "impresario-bot-tuned-2",
+ "impresario-engine",
+ "serde_json",
+]
+
+[[package]]
+name = "impresario-trainer"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "impresario-bot-chameleon",
+ "impresario-bot-house",
+ "impresario-bot-maestro",
+ "impresario-bot-oracle",
+ "impresario-engine",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "impresario-wasm"
+version = "0.1.0"
+dependencies = [
+ "impresario-bot-live-input",
+ "impresario-engine",
+ "impresario-session",
+ "js-sys",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "impresario-web"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "clap",
+ "impresario-bot-auctioneer",
+ "impresario-bot-chameleon",
+ "impresario-bot-house",
+ "impresario-bot-int-event",
+ "impresario-bot-live-input",
+ "impresario-bot-maestro",
+ "impresario-bot-oracle",
+ "impresario-bot-planner",
+ "impresario-bot-rollout",
+ "impresario-bot-search",
+ "impresario-bot-showman",
+ "impresario-bot-trader",
+ "impresario-bot-tuned-1",
+ "impresario-bot-tuned-2",
+ "impresario-engine",
+ "impresario-session",
+ "tokio",
+]
+
+[[package]]
+name = "impresario-worker"
+version = "0.1.0"
+dependencies = [
+ "hmac",
+ "impresario-engine",
+ "serde",
+ "serde-wasm-bindgen",
+ "serde_json",
+ "sha2",
+ "worker",
 ]
 
 [[package]]

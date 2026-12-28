@@ -1,12 +1,12 @@
 //! Where int-event's points come from, next to the house bots it plays:
 //! the average breakdown of each player's best event.
 //!
-//! cargo run --release -p colosseum-bot-int-event --example diag -- [games] [overrides]
+//! cargo run --release -p impresario-bot-int-event --example diag -- [games] [overrides]
 
-use colosseum_bot_int_event::{IntEventAgent, Params};
-use colosseum_engine::agent::Agent;
-use colosseum_engine::event::GameEvent;
-use colosseum_engine::{Game, GameConfig};
+use impresario_bot_int_event::{IntEventAgent, Params};
+use impresario_engine::agent::Agent;
+use impresario_engine::event::GameEvent;
+use impresario_engine::{Game, GameConfig};
 use std::sync::Arc;
 
 #[derive(Default)]
@@ -41,15 +41,15 @@ fn main() {
                 if i == me {
                     Box::new(IntEventAgent::with_params(seed, params.clone()))
                 } else {
-                    Box::new(colosseum_bot_house::HouseAgent::new(seed * 7 + i as u64))
+                    Box::new(impresario_bot_house::HouseAgent::new(seed * 7 + i as u64))
                 }
             })
             .collect();
-        let mut best: Vec<Option<colosseum_engine::event::ScoreBreakdown>> = vec![None; n];
+        let mut best: Vec<Option<impresario_engine::event::ScoreBreakdown>> = vec![None; n];
         let mut best_base = vec![0u32; n];
         let mut final_coins = vec![0u32; n];
         while let Some(p) = game.current_player() {
-            if game.round() == game.rules().num_rounds && matches!(game.phase(), colosseum_engine::Phase::Investing { .. }) {
+            if game.round() == game.rules().num_rounds && matches!(game.phase(), impresario_engine::Phase::Investing { .. }) {
                 final_coins[p.0] = final_coins[p.0].max(game.player(p).coins);
             }
             let legal = game.legal_actions();

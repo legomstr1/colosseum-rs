@@ -2,7 +2,7 @@
 //! arena add, and the medals earned by landing on resting places. It works on
 //! plain arrays so the dice can be searched without cloning the game.
 
-use colosseum_engine::{Action, Game, PlayerId};
+use impresario_engine::{Action, Game, PlayerId};
 
 pub struct NobleSim<'a> {
     game: &'a Game,
@@ -100,7 +100,7 @@ impl<'a> NobleSim<'a> {
     /// Value of each dice move in `legal`, looking ahead through the other die.
     pub fn score_dice_moves(&self, legal: &[Action]) -> Vec<(f64, Action)> {
         let Some(pr) = (match self.game.phase() {
-            colosseum_engine::Phase::Producing(pr) => Some(pr),
+            impresario_engine::Phase::Producing(pr) => Some(pr),
             _ => None,
         }) else {
             return Vec::new();

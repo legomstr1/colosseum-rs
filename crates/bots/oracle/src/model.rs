@@ -6,7 +6,7 @@
 //! [`Params`]. Holdings are plain `Copy` arrays so what-if questions never
 //! allocate.
 
-use colosseum_engine::{Asset, Game, Phase, PlayerId, PlayerState};
+use impresario_engine::{Asset, Game, Phase, PlayerId, PlayerState};
 
 pub const NA: usize = Asset::COUNT;
 pub const MAXP: usize = 5;

@@ -2,9 +2,9 @@
 //! the full arena, a tier-3 event and a tier-4 event by the end. Run with
 //! `--nocapture` to see the rates and how its events and podiums went.
 
-use colosseum_bot_int_event::IntEventAgent;
-use colosseum_engine::agent::Agent;
-use colosseum_engine::{Game, GameConfig};
+use impresario_bot_int_event::IntEventAgent;
+use impresario_engine::agent::Agent;
+use impresario_engine::{Game, GameConfig};
 use std::sync::Arc;
 
 #[test]
@@ -23,7 +23,7 @@ fn follows_the_plan() {
                 if i == me {
                     Box::new(IntEventAgent::new(seed))
                 } else {
-                    Box::new(colosseum_bot_house::HouseAgent::new(seed * 7 + i as u64))
+                    Box::new(impresario_bot_house::HouseAgent::new(seed * 7 + i as u64))
                 }
             })
             .collect();

@@ -1,8 +1,8 @@
 //! Plays all-house games and reports how often each part of the strategy
-//! fires: `cargo run --release -p colosseum-bot-house --example trace [games]`.
-use colosseum_bot_house::HouseAgent;
-use colosseum_engine::agent::Agent;
-use colosseum_engine::{Asset, Game, GameConfig, GameEvent};
+//! fires: `cargo run --release -p impresario-bot-house --example trace [games]`.
+use impresario_bot_house::HouseAgent;
+use impresario_engine::agent::Agent;
+use impresario_engine::{Asset, Game, GameConfig, GameEvent};
 use std::sync::Arc;
 
 fn main() {

@@ -1,10 +1,10 @@
 [package]
-name = "colosseum-bot-rollout"
+name = "impresario-bot-rollout"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Colosseum bot: Monte Carlo lookahead"
+description = "Impresario bot: Monte Carlo lookahead"
 
 [dependencies]
-colosseum-engine.workspace = true
+impresario-engine.workspace = true
 serde_json.workspace = true

@@ -6,7 +6,7 @@
 use crate::MaestroAgent;
 use crate::model::{Ctx, Hold, MAXP};
 use crate::tables::NA;
-use colosseum_engine::{Action, Asset, Assets, Game, Offer, Phase, PlayerId, TradeTerms};
+use impresario_engine::{Action, Asset, Assets, Game, Offer, Phase, PlayerId, TradeTerms};
 
 const LADDER: [u32; 9] = [1, 2, 3, 5, 7, 10, 14, 19, 25];
 

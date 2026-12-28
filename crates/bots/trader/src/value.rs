@@ -1,7 +1,7 @@
 //! A smooth valuation of a player's position, used to price trades, bids and
 //! investments in "spectators" (the unit the game is won in).
 
-use colosseum_engine::{Asset, Assets, Game, PlayerId};
+use impresario_engine::{Asset, Assets, Game, PlayerId};
 
 /// Which star awards a player would hold.
 pub type StarSet = [bool; Asset::COUNT];

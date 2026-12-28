@@ -1,6 +1,6 @@
 //! Plays maestro against planner, auctioneer and trader.
 //!
-//! `cargo run --release -p colosseum-bot-maestro --example maestro_eval -- [mode] [games] [key=value ...]`
+//! `cargo run --release -p impresario-bot-maestro --example maestro_eval -- [mode] [games] [key=value ...]`
 //!
 //! Modes:
 //! - `pool`: every seat drawn (with repeats) from {maestro, planner,
@@ -15,13 +15,13 @@
 //! 1/players over the bot's seats. A win is first place in `Game::ranking`.
 //! `key=value` arguments override maestro's tuning parameters.
 
-use colosseum_bot_auctioneer::AuctioneerAgent;
-use colosseum_bot_maestro::{MaestroAgent, Params};
-use colosseum_bot_planner::PlannerAgent;
-use colosseum_bot_trader::TraderAgent;
-use colosseum_engine::agent::Agent;
-use colosseum_engine::rng::Rng;
-use colosseum_engine::{Game, GameConfig};
+use impresario_bot_auctioneer::AuctioneerAgent;
+use impresario_bot_maestro::{MaestroAgent, Params};
+use impresario_bot_planner::PlannerAgent;
+use impresario_bot_trader::TraderAgent;
+use impresario_engine::agent::Agent;
+use impresario_engine::rng::Rng;
+use impresario_engine::{Game, GameConfig};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
@@ -174,7 +174,7 @@ fn time_games(config: &Arc<GameConfig>, games: u64, mixed: bool, params: &Params
             let t = Instant::now();
             let a = agents[p.0].choose_action(&game, &legal);
             think[seats[p.0]] += t.elapsed().as_secs_f64() * 1000.0 / games as f64;
-            if matches!(a, colosseum_engine::Action::ProposeTrade { .. } | colosseum_engine::Action::CounterTrade { .. }) {
+            if matches!(a, impresario_engine::Action::ProposeTrade { .. } | impresario_engine::Action::CounterTrade { .. }) {
                 offers[seats[p.0]] += 1.0 / games as f64;
             }
             game.apply(a).expect("legal");

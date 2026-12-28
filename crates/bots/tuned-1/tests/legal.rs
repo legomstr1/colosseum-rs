@@ -2,9 +2,9 @@
 //! and never asks for a Joker without giving more tokens than it asks for
 //! or paying coins.
 
-use colosseum_bot_tuned_1::Tuned1Agent;
-use colosseum_engine::agent::Agent;
-use colosseum_engine::{Action, Asset, Game, GameConfig, Phase};
+use impresario_bot_tuned_1::Tuned1Agent;
+use impresario_engine::agent::Agent;
+use impresario_engine::{Action, Asset, Game, GameConfig, Phase};
 use std::sync::Arc;
 
 #[test]
@@ -18,7 +18,7 @@ fn plays_legal_games_with_considerate_offers() {
                     if i % 2 == 0 {
                         Box::new(Tuned1Agent::new(seed + i as u64))
                     } else {
-                        Box::new(colosseum_bot_house::HouseAgent::new(seed + i as u64))
+                        Box::new(impresario_bot_house::HouseAgent::new(seed + i as u64))
                     }
                 })
                 .collect();

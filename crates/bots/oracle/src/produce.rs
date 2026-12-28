@@ -4,7 +4,7 @@
 //! to produce.
 
 use crate::model::{Ctx, Hyp, NA};
-use colosseum_engine::{Action, Asset, Producing};
+use impresario_engine::{Action, Asset, Producing};
 
 const MAXN: usize = 8;
 

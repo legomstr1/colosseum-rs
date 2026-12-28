@@ -14,8 +14,8 @@
 //!   accepted come first.
 
 use crate::params::Params;
-use colosseum_engine::rng::Rng;
-use colosseum_engine::{Action, Asset, Assets, EventDef, Game, Phase, PlayerId, Side, TradeTerms};
+use impresario_engine::rng::Rng;
+use impresario_engine::{Action, Asset, Assets, EventDef, Game, Phase, PlayerId, Side, TradeTerms};
 use std::collections::HashSet;
 
 pub(crate) fn last_round(game: &Game) -> bool {

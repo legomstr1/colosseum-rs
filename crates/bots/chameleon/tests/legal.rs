@@ -1,12 +1,12 @@
 //! Chameleon plays complete 3-, 4- and 5-player games against the existing
 //! bots without ever choosing an illegal action, and does so deterministically.
 
-use colosseum_bot_auctioneer::AuctioneerAgent;
-use colosseum_bot_chameleon::ChameleonAgent;
-use colosseum_bot_planner::PlannerAgent;
-use colosseum_bot_trader::TraderAgent;
-use colosseum_engine::agent::Agent;
-use colosseum_engine::{Action, Game, GameConfig};
+use impresario_bot_auctioneer::AuctioneerAgent;
+use impresario_bot_chameleon::ChameleonAgent;
+use impresario_bot_planner::PlannerAgent;
+use impresario_bot_trader::TraderAgent;
+use impresario_engine::agent::Agent;
+use impresario_engine::{Action, Game, GameConfig};
 use std::sync::Arc;
 
 fn play(n: usize, seed: u64) -> Game {

@@ -15,9 +15,9 @@
 //! value net can replace the playouts and a learned policy can rank the
 //! candidates.
 
-use colosseum_engine::agent::Agent;
-use colosseum_engine::rng::Rng;
-use colosseum_engine::{Action, Asset, Assets, Game, Phase, PlayerId, TradeTerms};
+use impresario_engine::agent::Agent;
+use impresario_engine::rng::Rng;
+use impresario_engine::{Action, Asset, Assets, Game, Phase, PlayerId, TradeTerms};
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -62,10 +62,10 @@ impl Default for Config {
 
 pub fn make_bot(name: &str, seed: u64) -> Box<dyn Agent + Send> {
     match name {
-        "house" => Box::new(colosseum_bot_house::HouseAgent::new(seed)),
-        "oracle" => Box::new(colosseum_bot_oracle::OracleAgent::new(seed)),
-        "maestro" => Box::new(colosseum_bot_maestro::MaestroAgent::new(seed)),
-        "chameleon" => Box::new(colosseum_bot_chameleon::ChameleonAgent::new(seed)),
+        "house" => Box::new(impresario_bot_house::HouseAgent::new(seed)),
+        "oracle" => Box::new(impresario_bot_oracle::OracleAgent::new(seed)),
+        "maestro" => Box::new(impresario_bot_maestro::MaestroAgent::new(seed)),
+        "chameleon" => Box::new(impresario_bot_chameleon::ChameleonAgent::new(seed)),
         other => panic!("search: unknown bot '{other}'"),
     }
 }
@@ -429,8 +429,8 @@ impl Agent for SearchAgent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use colosseum_engine::GameConfig;
-    use colosseum_engine::agent::play_out;
+    use impresario_engine::GameConfig;
+    use impresario_engine::agent::play_out;
     use std::sync::Arc;
 
     #[test]

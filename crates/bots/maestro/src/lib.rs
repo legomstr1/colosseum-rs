@@ -22,8 +22,8 @@ mod phases;
 mod tables;
 mod trade;
 
-use colosseum_engine::agent::Agent;
-use colosseum_engine::{Action, Game, Phase};
+use impresario_engine::agent::Agent;
+use impresario_engine::{Action, Game, Phase};
 use model::Ctx;
 use tables::Tables;
 
@@ -224,7 +224,7 @@ impl Agent for MaestroAgent {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use colosseum_engine::GameConfig;
+    use impresario_engine::GameConfig;
     use std::sync::Arc;
 
     #[test]
@@ -258,9 +258,9 @@ mod tests {
                         let s = seed * 10 + i as u64;
                         match (i + seed as usize) % 4 {
                             0 => Box::new(MaestroAgent::new(s)),
-                            1 => Box::new(colosseum_bot_planner::PlannerAgent::new(s)),
-                            2 => Box::new(colosseum_bot_auctioneer::AuctioneerAgent::new(s)),
-                            _ => Box::new(colosseum_bot_trader::TraderAgent::new(s)),
+                            1 => Box::new(impresario_bot_planner::PlannerAgent::new(s)),
+                            2 => Box::new(impresario_bot_auctioneer::AuctioneerAgent::new(s)),
+                            _ => Box::new(impresario_bot_trader::TraderAgent::new(s)),
                         }
                     })
                     .collect();

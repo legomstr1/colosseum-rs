@@ -1,6 +1,6 @@
-use colosseum_bot_showman::ShowmanAgent;
-use colosseum_engine::agent::{Agent, GreedyAgent, RandomAgent, play_out};
-use colosseum_engine::{Game, GameConfig};
+use impresario_bot_showman::ShowmanAgent;
+use impresario_engine::agent::{Agent, GreedyAgent, RandomAgent, play_out};
+use impresario_engine::{Game, GameConfig};
 use std::sync::Arc;
 
 #[test]
