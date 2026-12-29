@@ -95,7 +95,7 @@ Play remotely with a few friends at `impresario.arc5.io`, on Cloudflare's free t
 - **Dropouts (auto-bot):**
   - **Countdown:** after every join, leave and accepted move, the object checks whether the seat to act is a human seat with no connected socket. If so, it sets an alarm `STANDIN_SECONDS` later (`[vars]`, 120 by default), unless one is already set. If not, it deletes the alarm, so a stale one can't fire early.
   - **When the alarm fires:** if the seat is still empty, the object sets `stand_in[seat]`, stores it and broadcasts it in `seats`. The bot runner's browser then plays that seat with a live-input bot (`OnlineClient::bot_action`), and the server accepts those moves like any bot seat's.
-  - **Shown as:** benches show "Ann · bot" while a bot stands in and "Ann · away" while Ann is disconnected.
+  - **Shown as:** benches label Ann's seat "CPU" while a bot stands in and "Ann · away" while Ann is disconnected.
   - **Ending it:** when a player rejoins or takes over the seat, the stand-in ends and they play their next decision.
 - **Bot duty:** assigned to the creator if connected, otherwise to the connected client that joined earliest. When the client on duty disconnects, the Durable Object passes duty to the next one.
 - **Spectators:** connect without a seat and receive the same move stream.
