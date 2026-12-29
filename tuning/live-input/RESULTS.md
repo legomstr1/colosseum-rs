@@ -239,3 +239,27 @@ column is offers to rough people per game in the second field.
 Rough people accept 1.5 of the 4.8 offers, against 0.8 of the 12 before.
 Asking every offer to gain the partner at least 1 point (`partner_gain=1`)
 instead cost 3.4 points of wins in 6000 games.
+
+## SpecialEvent tokens and final-round stars (online game CDAQV0, 2026-12-29)
+
+Three final-round mistakes, each with a test on the real position:
+- One bot passed with 8 coins and a complete event while a SpecialEvent was for
+  sale. It had counted the token as a spare, not as the medal (3 points) it can
+  be exchanged for. With no medals left in the supply, it now also spends one on
+  a noble so that it can make the exchange.
+- Another didn't cash two medals (6 points) for a Horse it needed (5) and that
+  SpecialEvent (3), for the same reason.
+- It refused a Horse for a spare Scenery that won it the Horse star, because star
+  points counted half. They now count in full in the final round
+  (`final_star_weight` 1).
+
+1000 games per row, 4 or 5 players, same seeds within a column; standard error
+about 1.4. The mixed field is rough people (2 in 5), the bot from before, tuned-2
+and house. The other is half rough people and half new bots.
+
+| Variant | Win %, mixed field | Score | Win %, people and new bots | Score |
+|---|---|---|---|---|
+| before | 27.8% | 79.95 | 26.9% | 80.37 |
+| SpecialEvent as a medal | 29.0% | 80.31 | | |
+| final-round stars in full | 28.4% | 80.04 | | |
+| both | 29.4% | 80.43 | 27.7% | 80.47 |
