@@ -186,17 +186,12 @@ export function startOnline(code, local) {
     maybeBot();
   }
 
-  // Names as the bench shows them: "Ann · bot" while a bot stands in,
-  // "Ann · away" while Ann isn't connected.
+  // Names as the bench shows them: "Ann · away" while Ann isn't connected.
+  // A seat a bot is playing keeps its plain name; app.js labels it "CPU" and
+  // names the open ones.
   function shownNames() {
     const over = client && client.current_player() < 0;
-    return o.names.map((n, i) => {
-      if (over) return n;
-      if (!n) return o.standIn[i] ? `${window.impresarioBotName(code, i)} · bot` : n; // a bot keeps the open seat warm
-      if (o.standIn[i]) return `${n} · bot`;
-      if (o.connected.length && !o.connected[i] && seats[i] === 'human') return `${n} · away`;
-      return n;
-    });
+    return o.names.map((n, i) => (n && !over && !o.standIn[i] && o.connected.length && !o.connected[i] && seats[i] === 'human' ? `${n} · away` : n));
   }
 
   function seatsUpdate(s) {
