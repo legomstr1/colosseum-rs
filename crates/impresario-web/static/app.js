@@ -1211,12 +1211,12 @@ function gameOverInner() {
     ...SCORE_PARTS.map(([, label, tip]) => `<th scope="${across}" title="${tip}">${label}</th>`),
     `<th scope="${across}" class="ftotal">Total</th>`,
   ];
-  const lines = view.ranking.map((i, k) => {
+  const lines = view.ranking.map((i) => {
     const entry = view.log.findLast((e) => e.best && e.best.player === i);
     const b = entry ? entry.best.breakdown : {};
     const ev = entry && event(entry.best.program);
     return [
-      `<th scope="${wide ? 'row' : 'col'}" class="fwho" style="--pc:${pColor(i)}" title="${esc(youOr(i))} (${seatLabel(i)})"><span class="fname">${k + 1}. ${esc(youOr(i))}</span></th>`,
+      `<th scope="${wide ? 'row' : 'col'}" class="fwho" style="--pc:${pColor(i)}" title="${esc(youOr(i))} (${seatLabel(i)})"><span class="fname">${esc(youOr(i))}</span></th>`,
       ev ? `<td class="fev" title="${esc(ev.name)}, round ${entry.round}"><span class="pno xs">${ev.id}</span><span class="evname">${esc(ev.name)}</span></td>` : nil,
       ...SCORE_PARTS.map(([key]) => (b[key] ? `<td>${b[key]}${key === 'base' && b.missing_assets ? ` <small>${b.missing_assets} missing</small>` : ''}</td>` : nil)),
       `<td class="ftotal">${view.players[i].best_score}</td>`,
