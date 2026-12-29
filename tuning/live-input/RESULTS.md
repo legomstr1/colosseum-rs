@@ -263,3 +263,40 @@ and house. The other is half rough people and half new bots.
 | SpecialEvent as a medal | 29.0% | 80.31 | | |
 | final-round stars in full | 28.4% | 80.04 | | |
 | both | 29.4% | 80.43 | 27.7% | 80.47 |
+
+## Tokens in the choice of show (11 games against people, 2026-12-29)
+
+Where Connor played differently from the bot, his clearest gain was putting on a
+smaller show before the final round because of the tokens it left him. The bot
+had compared spectators only (plus `fresh_program_weight`). It now adds the best
+discard among the tokens the show uses (`show_token_weight`), and the podium and
+the token that last place takes from the leader (`show_place_weight`), both in
+spectators per point of hand value. Of the 11 shows where he and the bot
+differed, it now picks his in 6. Over all 44 early shows it agrees on 35, up from 33.
+
+1000 games per row, 4 or 5 players, same seeds within a column; standard error
+about 1.4. Half the field is rough people (they refuse 60% of the trades the bot
+would take), half the bot from before. The weights are token, place.
+
+| Weights | Win %, first seeds | Win %, second seeds |
+|---|---|---|
+| 0, 0 (before) | 27.6% | 29.4% |
+| 1, 0 | 27.8% | |
+| 2, 0 | 28.6% | |
+| 4, 0 | 30.9% | |
+| 0, 2 | 28.6% | |
+| 2, 2 | 30.3% | 31.8% |
+| 3, 3 | | 31.5% |
+| 4, 2 | | 30.5% |
+| 4, 4 | 30.7% | 31.5% |
+| 6, 2 | | 29.9% |
+| 6, 4 | | 31.4% |
+| 8, 4 | | 30.5% |
+
+2, 2 against 0, 0 on seeds not used to choose it:
+
+| Field | Before | After |
+|---|---|---|
+| rough people and the bot from before | 26.4% | 30.2% |
+| rough people and new bots | 25.5% | 26.9% |
+| new bots | 19.2% | 21.1% |
