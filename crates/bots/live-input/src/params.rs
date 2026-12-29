@@ -59,6 +59,10 @@ pub struct Params {
     pub min_offer_gain: f64,
     /// Least gain an offer or counter-offer must bring the partner.
     pub partner_gain: f64,
+    /// Most coins an offer may ask the partner to overpay at face value, and
+    /// how many ordinary tokens a Joker is worth there.
+    pub max_overpay: f64,
+    pub joker_worth: f64,
     /// Share of the partner's gain above `rival_free` that is taken off ours:
     /// helping a rival is a cost.
     pub rival_weight: f64,
@@ -131,6 +135,8 @@ impl Default for Params {
             offers_per_turn: 6,
             min_offer_gain: 0.6,
             partner_gain: 0.0,
+            max_overpay: 3.0,
+            joker_worth: 3.0,
             rival_weight: 0.5,
             rival_free: 2.0,
             star_weight: 0.5,

@@ -349,6 +349,20 @@ fn trade_gain(ctx: &Ctx, game: &Game, changed: &[(PlayerId, &Assets)], coins: i6
         + coin_value(ctx, game) * coins as f64
 }
 
+/// How many coins more the player who gives `give` hands over than they get
+/// back, at face value: a token costs what it does in an unopposed auction,
+/// whatever it does for anyone's plan. People judge offers this way, so a big
+/// overpayment looks bad to them even when our model says it helps them.
+fn overpay(p: &Params, game: &Game, give: &Assets, get: &Assets, coins: i64) -> f64 {
+    let acq = &game.rules().acquiring;
+    let token = acq.minimum_opening_bid as f64 / acq.batch_size as f64;
+    let face = |s: &Assets| {
+        let jokers = s.count(Asset::Joker) as f64;
+        token * (s.total() as f64 + jokers * (p.joker_worth - 1.0))
+    };
+    face(give) - face(get) + coins as f64
+}
+
 /// Our gain less a share of what the trade gives the rival beyond a small
 /// free allowance, so that good trades for both stay good.
 fn net_gain(p: &Params, mine: f64, theirs: f64) -> f64 {
@@ -752,6 +766,8 @@ impl Core {
                     let their_stars = star_points(&their_ctx, game, &hands) - stars_now.1;
                     let my_tok = plan_value(&ctx, game, &after) - base + p.star_weight * my_stars;
                     let their_tok = plan_value(&their_ctx, game, &theirs) - their_base + p.star_weight * their_stars;
+                    let (gives_up, gets_back) = (get.iter().copied().collect(), give.iter().copied().collect());
+                    let their_overpay = overpay(&p, game, &gives_up, &gets_back, 0);
                     // Coins I receive (negative: I pay). Pure swaps first,
                     // then the money ladder in both directions.
                     let mut ladder: Vec<i32> = Vec::new();
@@ -770,6 +786,9 @@ impl Core {
                     }
                     for coins in ladder {
                         if self.tried.contains(&(game.round(), turn, q.id.0, give.clone(), get.clone(), coins)) {
+                            continue;
+                        }
+                        if their_overpay + coins as f64 > p.max_overpay {
                             continue;
                         }
                         let my_gain = my_tok + my_cv * coins as f64;
@@ -900,6 +919,8 @@ impl Core {
         } else {
             0
         };
+        // They may overpay as much as they offered to themselves.
+        let limit = p.max_overpay.max(overpay(p, game, &t.give, &t.receive, coins));
         let mut best: Option<(f64, TradeTerms)> = None;
         for get in gets.iter().filter(|g| them.assets.contains_all(g)) {
             for give in &gives {
@@ -921,7 +942,9 @@ impl Core {
                 let Some(ask) = ask else { continue };
                 let theirs_after = their_gain - their_cv * ask as f64;
                 let ours = my_gain + cv * ask as f64;
-                if ours < offered + p.min_offer_gain || theirs_after < p.partner_gain || coins + ask > them.coins as i64 {
+                if ours < offered + p.min_offer_gain || theirs_after < p.partner_gain
+                    || overpay(p, game, get, give, coins + ask) > limit
+                    || coins + ask > them.coins as i64 {
                     continue;
                 }
                 let score = ours + 0.5 * theirs_after.min(2.0);
@@ -1112,6 +1135,20 @@ mod tests {
         assert!(net_gain(&p, 1.0, 8.0) < 0.0);
     }
 
+    /// A Musician and 15 coins for a Cage looks bad to anyone, whatever the
+    /// Cage does for their plan.
+    #[test]
+    fn a_token_and_a_pile_of_coins_for_a_token_is_lopsided() {
+        let p = Params::default();
+        let game = Game::new(Arc::new(GameConfig::embedded()), 4, 1).unwrap();
+        let one = |a: Asset| [a].into_iter().collect::<Assets>();
+        let asks = |give: Asset, coins: i64, get: Asset| overpay(&p, &game, &one(give), &one(get), coins) > p.max_overpay;
+        assert!(asks(Asset::Musician, 15, Asset::Cage));
+        assert!(asks(Asset::Musician, 4, Asset::Cage));
+        assert!(asks(Asset::Joker, 0, Asset::Cage));
+        assert!(!asks(Asset::Musician, 2, Asset::Cage));
+    }
+
     fn gain_for(p: &Params, game: &Game, who: PlayerId, from: PlayerId, to: PlayerId, t: &TradeTerms) -> f64 {
         let (mut a, mut b) = (game.player(from).assets.clone(), game.player(to).assets.clone());
         assert!(a.remove_all(&t.give) && b.remove_all(&t.receive));
@@ -1148,6 +1185,16 @@ mod tests {
                 if let Some((to, terms)) = offer {
                     let theirs = gain_for(&p, &game, to, me, to, terms);
                     assert!(theirs > -1e-9, "seed {seed}: {terms:?} costs {to} {theirs}");
+                    let coins = |t: &TradeTerms| t.receive_coins as i64 - t.give_coins as i64;
+                    let asked = overpay(&p, &game, &terms.receive, &terms.give, coins(terms));
+                    // A counter may ask for as much as they offered to overpay.
+                    let own = match game.phase() {
+                        Phase::Trading { offer: Some(o), .. } => {
+                            overpay(&p, &game, &o.terms.give, &o.terms.receive, -coins(&o.terms))
+                        }
+                        _ => 0.0,
+                    };
+                    assert!(asked <= p.max_overpay.max(own), "seed {seed}: {terms:?} is lopsided");
                 }
                 game.apply(action).unwrap();
             }

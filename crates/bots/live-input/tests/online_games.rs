@@ -79,3 +79,11 @@ fn does_not_ask_for_a_token_that_costs_the_partner_a_star() {
 fn refuses_spares_in_the_final_round() {
     assert_eq!(decide(GAME_3, 251, 2), Action::RejectTrade);
 }
+
+/// Round 1: the bot asked for a Torch and 15 coins in exchange for a Cage.
+#[test]
+fn does_not_ask_for_a_token_and_a_pile_of_coins() {
+    let action = decide(GAME_1, 16, 2);
+    let Action::ProposeTrade { terms, .. } = &action else { panic!("chose {action:?}") };
+    assert!(terms.receive_coins <= 2, "chose {action:?}");
+}

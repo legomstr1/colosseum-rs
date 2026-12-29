@@ -106,5 +106,26 @@ Then five more trade fixes:
 | `rival_weight=0` | 23.6% | 32.2% | 9.3 |
 | `counter_offers=false` | 22.0% | 34.4% | 10.1 |
 
+The live-input seats in this bot field were already partly fixed (the harness
+used the working copy), so use the table below for before and after.
+
 The human-like players accept at rates set by hand, so trust the direction
 more than the size.
+
+Last, `max_overpay` 3 and `joker_worth` 3: no offer asks for a deal that looks
+clearly bad at face value, such as a token and 15 coins for one token. A token
+counts as its share of an unopposed market (8 coins / 3), a Joker as three.
+A swap can now ask for at most 2 coins on top.
+
+1000 games per row, same seeds, with the bot field frozen at the version from
+before all of these fixes (plus tuned-2).
+
+| Variant | Win %, bot field | Win %, human-like field |
+|---|---|---|
+| before all fixes | 17.2% | 25.0% |
+| everything but `max_overpay` | 30.3% | 41.0% |
+| `max_overpay=6` | 27.3% | 42.1% |
+| everything (`max_overpay=3`) | 25.2% | 42.5% |
+
+The limit costs about 5 points against bots, which accept lopsided deals, and
+nothing measurable at human-like tables.
