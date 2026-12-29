@@ -46,6 +46,10 @@ pub struct Params {
     /// Before the final round, bid up batches worth at least this much.
     pub big_batch_gain: f64,
     pub big_batch_premium: u32,
+    /// In the round before the final one, open a batch worth at least this
+    /// much even when it eats into the final event's money, if cashing
+    /// medals covers the shortfall (0 = never).
+    pub medal_backed_gain: f64,
 
     // ------------------------------------------------------------ trading
     pub offers_per_turn: usize,
@@ -53,6 +57,9 @@ pub struct Params {
     pub min_offer_gain: f64,
     /// Least gain we think the partner needs before accepting.
     pub partner_gain: f64,
+    /// How much of a star award's points a trade that wins or loses it
+    /// counts for, on both sides (it can still change hands later).
+    pub star_weight: f64,
     /// Accept offers worth at least this much to us.
     pub accept_gain: f64,
     /// Trade money as well as tokens.
@@ -87,6 +94,9 @@ pub struct Params {
     /// Dice: weight of a medal against one spectator now (100 = medals
     /// always first).
     pub dice_medal_weight: f64,
+    /// Before the final round, producing a program for the first time is
+    /// worth its lasting bonus times this many spectators now.
+    pub fresh_program_weight: f64,
 }
 
 impl Default for Params {
@@ -110,9 +120,11 @@ impl Default for Params {
             final_bid_mult: 3.0,
             big_batch_gain: 8.0,
             big_batch_premium: 2,
+            medal_backed_gain: 3.0,
             offers_per_turn: 6,
             min_offer_gain: 0.6,
             partner_gain: 0.0,
+            star_weight: 0.5,
             accept_gain: 1.0,
             money_trades: true,
             price_ladder: vec![2, 4, 6, 9, 12, 15],
@@ -127,6 +139,7 @@ impl Default for Params {
             coin_margin: 12.0,
             coin_final: 0.03,
             dice_medal_weight: 100.0,
+            fresh_program_weight: 2.0,
         }
     }
 }

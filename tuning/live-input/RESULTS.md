@@ -48,3 +48,26 @@ large handicap against anyone else, and people aren't house bots.
 - `descend.py`: coordinate-descent tuner (`descend.log` has every batch, `best.txt` the result).
 - `batch1-3.txt`, `search1-4.txt`, `vs_search.txt`: raw sweep outputs.
 - Harness: `cargo run --release -p impresario-bot-live-input --example sweep -- --games 2000 --field "house" --variants "house;core"` (options are listed at the top of `crates/bots/live-input/examples/sweep.rs`).
+
+## Fixes from the first online games (2026-12-29)
+
+Three additions, each from a mistake in games against people:
+- `star_weight` 0.5: trades count star awards won or lost, for both sides.
+- `medal_backed_gain` 3: in round 4 the bot may open a batch worth at least
+  this much when medals can cover the final event's money.
+- `fresh_program_weight` 2: producing a program for the first time counts
+  double its bonus, so the bot doesn't repeat one event all game.
+
+500 games per row, 4 players, same seeds. Opponents are the previous
+live-input and tuned-2; standard error is about 1.8 points.
+
+| Variant | Win % | Score |
+|---|---|---|
+| before | 15.6% | 80.0 |
+| stars only | 20.6% | 81.2 |
+| medal-backed markets only | 15.8% | 80.1 |
+| fresh programs only | 16.4% | 80.4 |
+| all three | 22.0% | 81.9 |
+
+Nearly all of the gain comes from stars. The other two fix visible mistakes
+and are within noise on their own.

@@ -226,6 +226,32 @@ pub(crate) fn plan_value(ctx: &Ctx, game: &Game, assets: &Assets) -> f64 {
     value
 }
 
+/// Star award points `ctx.me` can count on for its final event if the
+/// `changed` players held those hands: stars it would hold for types the
+/// event uses. A holder keeps a star until someone has more of the type.
+fn star_points(ctx: &Ctx, game: &Game, changed: &[(PlayerId, &Assets)]) -> f64 {
+    let hand = |q: PlayerId| changed.iter().find(|c| c.0 == q).map_or(&game.player(q).assets, |c| c.1);
+    let me = ctx.me;
+    let Some(def) = ctx.target(game, hand(me)).and_then(|id| game.config().event(id)) else { return 0.0 };
+    let wanted = def.requirement_counts();
+    let threshold = game.rules().stars.threshold;
+    let held = game
+        .stars()
+        .iter()
+        .filter(|&(&a, &holder)| {
+            let mine = hand(me).count(a);
+            let holds = |q: PlayerId| holder == Some(q) && hand(q).count(a) >= threshold;
+            wanted.count(a) > 0
+                && mine >= threshold
+                && game.players().iter().filter(|q| q.id != me).all(|q| {
+                    let theirs = hand(q.id).count(a);
+                    theirs < mine || (theirs == mine && holds(me))
+                })
+        })
+        .count();
+    held as f64 * game.rules().scoring.star_award_bonus as f64
+}
+
 fn fits(game: &Game, me: PlayerId, def: &EventDef) -> bool {
     let sq = game.rules().arena.squares_required_by_event_size.get(def.size as usize);
     sq.is_some_and(|&s| s <= game.player(me).arena.len)
@@ -571,7 +597,14 @@ impl Core {
                     }
                     return Action::PassInitiative;
                 }
-                let affordable = final_round || spare >= 0 || game.round() + 1 < game.rules().num_rounds;
+                // The final event's money is set aside by the round before it,
+                // but medals can top it up, and a batch that fills real gaps
+                // is worth more than the medals it may cost.
+                let medal_backed = p.medal_backed_gain > 0.0
+                    && g >= p.medal_backed_gain
+                    && spare + (pl.medals * medal_coins) as i64 >= 0;
+                let affordable =
+                    final_round || spare >= 0 || medal_backed || game.round() + 1 < game.rules().num_rounds;
                 let open = Action::StartAuction { market, bid: min };
                 if worth && affordable && legal.contains(&open) { open } else { Action::PassInitiative }
             }
@@ -637,8 +670,7 @@ impl Core {
         let my_cv = coin_value(&ctx, game);
 
         // Token parts: (give, get) with give empty, one, or two of a type and
-        // get empty or one token. My gain from the tokens alone doesn't
-        // depend on the partner.
+        // get empty or one token.
         let mut gives: Vec<Vec<Asset>> = vec![vec![]];
         for (a, n) in mine.iter().filter(|(a, _)| a.is_tradeable()) {
             gives.push(vec![a]);
@@ -651,6 +683,7 @@ impl Core {
             let their_ctx = Ctx::new(&p, game, q.id);
             let their_base = plan_value(&their_ctx, game, &q.assets);
             let their_cv = coin_value(&their_ctx, game);
+            let stars_now = (star_points(&ctx, game, &[]), star_points(&their_ctx, game, &[]));
             let money = p.money_trades && money_left && self.money_ok(q.id);
             let mut gets: Vec<Vec<Asset>> = vec![vec![]];
             gets.extend(q.assets.iter().filter(|(a, _)| a.is_tradeable()).map(|(a, _)| vec![a]));
@@ -669,9 +702,12 @@ impl Core {
                         continue;
                     }
                     let Some(after) = with(mine, get, give) else { continue };
-                    let my_tok = plan_value(&ctx, game, &after) - base;
                     let Some(theirs) = with(&q.assets, give, get) else { continue };
-                    let their_tok = plan_value(&their_ctx, game, &theirs) - their_base;
+                    let hands = [(me, &after), (q.id, &theirs)];
+                    let my_stars = star_points(&ctx, game, &hands) - stars_now.0;
+                    let their_stars = star_points(&their_ctx, game, &hands) - stars_now.1;
+                    let my_tok = plan_value(&ctx, game, &after) - base + p.star_weight * my_stars;
+                    let their_tok = plan_value(&their_ctx, game, &theirs) - their_base + p.star_weight * their_stars;
                     // Coins I receive (negative: I pay). Pure swaps first,
                     // then the money ladder in both directions.
                     let mut ladder: Vec<i32> = Vec::new();
@@ -761,7 +797,11 @@ impl Core {
         let ctx = Ctx::new(&p, game, me);
         let cv = coin_value(&ctx, game);
         let coins = t.give_coins as f64 - t.receive_coins as f64;
-        let gain = plan_value(&ctx, game, &after) - plan_value(&ctx, game, mine) + cv * coins;
+        let mut theirs = game.player(offer.from).assets.clone();
+        theirs.remove_all(&t.give);
+        theirs.add_all(&t.receive);
+        let stars = star_points(&ctx, game, &[(me, &after), (offer.from, &theirs)]) - star_points(&ctx, game, &[]);
+        let gain = plan_value(&ctx, game, &after) - plan_value(&ctx, game, mine) + cv * coins + p.star_weight * stars;
         let w = ctx.w;
         let weigh = |s: &Assets| s.iter().map(|(a, n)| n as f64 * w[a.index()]).sum::<f64>();
         let fair = weigh(&t.give) - weigh(&t.receive);
@@ -835,7 +875,7 @@ impl Core {
         }
         let pl = game.player(me);
         let medals = if final_round { pl.medals } else { 0 };
-        let bonus = game.rules().scoring.previous_program_bonus as f64;
+        let bonus = self.p.fresh_program_weight * game.rules().scoring.previous_program_bonus as f64;
         legal
             .iter()
             .filter_map(|a| match a {
