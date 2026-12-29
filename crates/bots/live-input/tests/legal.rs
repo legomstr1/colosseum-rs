@@ -13,13 +13,7 @@ fn core_plays_legal_games() {
         for seed in 0..6u64 {
             let mut game = Game::new(config.clone(), n, seed * 13 + n as u64).unwrap();
             let mut agents: Vec<Box<dyn Agent>> = (0..n)
-                .map(|i| -> Box<dyn Agent> {
-                    if i % 2 == 0 {
-                        Box::new(CoreAgent::new(seed + i as u64))
-                    } else {
-                        Box::new(impresario_bot_house::HouseAgent::new(seed + i as u64))
-                    }
-                })
+                .map(|i| Box::new(CoreAgent::new(seed + i as u64)) as Box<dyn Agent>)
                 .collect();
             play_out(&mut game, &mut agents);
             assert!(game.is_over());

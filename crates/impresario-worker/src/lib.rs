@@ -1316,7 +1316,7 @@ mod tests {
         assert!(l.edit_seats(SeatEdit::Add, &here).is_err(), "5 is the most");
         assert!(l.edit_seats(SeatEdit::Remove(0), &here).is_err(), "Ann is there");
         assert!(l.edit_seats(SeatEdit::Set(9, HUMAN.into()), &here).is_err());
-        assert!(l.edit_seats(SeatEdit::Set(1, "house".into()), &here).is_err());
+        assert!(l.edit_seats(SeatEdit::Set(1, "nobody".into()), &here).is_err());
         l.edit_seats(SeatEdit::Set(3, BOT_KINDS[0].into()), &here).unwrap();
         l.edit_seats(SeatEdit::Remove(1), &here).unwrap();
         assert_eq!(l.meta.seats, [HUMAN, HUMAN, BOT_KINDS[0], HUMAN]);

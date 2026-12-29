@@ -2,7 +2,8 @@
 //! or run bot-vs-bot simulations.
 
 use clap::{Parser, Subcommand};
-use impresario_engine::agent::{Agent, GreedyAgent, RandomAgent};
+use impresario_bot_live_input::LiveInputAgent;
+use impresario_engine::agent::Agent;
 use impresario_engine::{Action, Asset, Assets, Game, GameConfig, GameEvent, Phase, PlayerId, TradeTerms};
 use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
@@ -26,14 +27,14 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Play a game. Seats are listed in order: human, greedy or random.
+    /// Play a game. Seats are listed in order: human or live-input.
     Play {
-        #[arg(long, value_delimiter = ',', default_value = "human,greedy,greedy")]
+        #[arg(long, value_delimiter = ',', default_value = "human,live-input,live-input")]
         players: Vec<String>,
     },
     /// Run many bot-only games and report results by seat.
     Sim {
-        #[arg(long, value_delimiter = ',', default_value = "greedy,random,random")]
+        #[arg(long, value_delimiter = ',', default_value = "live-input,live-input,live-input")]
         players: Vec<String>,
         #[arg(long, default_value_t = 100)]
         games: u64,
@@ -48,9 +49,8 @@ enum Seat {
 fn make_seat(kind: &str, seed: u64) -> Result<Seat, String> {
     match kind.trim().to_ascii_lowercase().as_str() {
         "human" | "h" => Ok(Seat::Human),
-        "greedy" | "g" => Ok(Seat::Bot(Box::new(GreedyAgent::new(seed)))),
-        "random" | "r" => Ok(Seat::Bot(Box::new(RandomAgent::new(seed)))),
-        other => Err(format!("unknown player type '{other}' (use human, greedy or random)")),
+        "live-input" | "bot" | "b" => Ok(Seat::Bot(Box::new(LiveInputAgent::new(seed)))),
+        other => Err(format!("unknown player type '{other}' (use human or live-input)")),
     }
 }
 
@@ -73,7 +73,7 @@ fn main() {
             .map_or(0, |d| d.as_nanos() as u64)
     });
     let result = match cli.command.unwrap_or(Command::Play {
-        players: vec!["human".into(), "greedy".into(), "greedy".into()],
+        players: vec!["human".into(), "live-input".into(), "live-input".into()],
     }) {
         Command::Play { players } => play(config, &players, seed),
         Command::Sim { players, games } => simulate(config, &players, games, seed),
@@ -107,10 +107,10 @@ fn simulate(config: Arc<GameConfig>, kinds: &[String], games: u64, seed: u64) ->
         }
     }
     println!("{games} games, seed {seed}");
-    println!("{:<6} {:<8} {:>6} {:>8} {:>10}", "seat", "agent", "wins", "win %", "avg best");
+    println!("{:<6} {:<10} {:>6} {:>8} {:>10}", "seat", "agent", "wins", "win %", "avg best");
     for i in 0..n {
         println!(
-            "{:<6} {:<8} {:>6} {:>7.1}% {:>10.1}",
+            "{:<6} {:<10} {:>6} {:>7.1}% {:>10.1}",
             PlayerId(i).to_string(),
             kinds[i],
             wins[i],

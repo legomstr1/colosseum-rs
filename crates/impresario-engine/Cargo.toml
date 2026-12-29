@@ -10,4 +10,5 @@ serde.workspace = true
 serde_yml.workspace = true
 
 [dev-dependencies]
+impresario-bot-live-input = { path = "../bots/live-input" }
 serde_json.workspace = true

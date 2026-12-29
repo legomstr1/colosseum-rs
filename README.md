@@ -14,7 +14,7 @@ The primary goal of this project is to enable AI development and experimentation
 
 Current implementation status:
 - ✅ Data-driven game engine: all five phases, with every rule constant in YAML
-- ✅ AI agent API, plus random and greedy bots
+- ✅ AI agent API, plus the live-input bot
 - ✅ CLI for human play and bot simulations
 - ✅ Deterministic replay from a seed and action history, plus serializable game state
 - 📋 MCP / API layer (planned)
@@ -35,11 +35,11 @@ Current implementation status:
 git clone https://github.com/legomstr1/colosseum-rs.git
 cd colosseum-rs
 
-# You against two greedy bots (seats: human, greedy, random; 3-5 players)
-cargo run --release -p impresario-cli -- play --players human,greedy,greedy
+# You against two bots (seats: human, live-input; 3-5 players)
+cargo run --release -p impresario-cli -- play --players human,live-input,live-input
 
 # Bot-only simulation
-cargo run --release -p impresario-cli -- sim --players greedy,random,random --games 500
+cargo run --release -p impresario-cli -- sim --players live-input,live-input,live-input --games 500
 
 # Browser GUI, then open http://127.0.0.1:8080
 cargo run --release -p impresario-web
@@ -52,7 +52,8 @@ Pass `--seed N` to replay a game exactly. Pass `--data <dir>` to load a modified
 The engine is a reducer over plain data. At every decision point it gives you the legal actions, so an agent only has to choose one:
 
 ```rust
-use impresario_engine::agent::{play_out, Agent, GreedyAgent};
+use impresario_bot_live_input::LiveInputAgent;
+use impresario_engine::agent::{play_out, Agent};
 use impresario_engine::{Action, Game, GameConfig};
 use std::sync::Arc;
 
@@ -68,7 +69,7 @@ impl Agent for MyAI {
 
 let mut game = Game::new(Arc::new(GameConfig::embedded()), 3, 42).unwrap();
 let mut agents: Vec<Box<dyn Agent>> =
-    vec![Box::new(MyAI), Box::new(GreedyAgent::new(1)), Box::new(GreedyAgent::new(2))];
+    vec![Box::new(MyAI), Box::new(LiveInputAgent::new(1)), Box::new(LiveInputAgent::new(2))];
 play_out(&mut game, &mut agents);
 println!("{:?}", game.ranking());
 ```
@@ -155,7 +156,6 @@ Please read [CONTRIBUTING.md](docs/CONTRIBUTING.md) for guidelines on how to get
 - [ ] Create CLI/TUI for human players
 
 ### Future
-- [ ] Example AI implementations (random, greedy, MCTS)
 - [ ] Game replay and analysis tools
 - [ ] Save/load game states
 - [ ] Performance optimizations for AI training

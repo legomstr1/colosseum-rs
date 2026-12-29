@@ -36,12 +36,12 @@ pub enum SeatKind {
         alias = "planner",
         alias = "auctioneer",
         alias = "showman",
-        alias = "rollout"
+        alias = "rollout",
+        alias = "house",
+        alias = "greedy",
+        alias = "random"
     )]
     LiveInput,
-    House,
-    Greedy,
-    Random,
 }
 
 pub type Bot = Box<dyn Agent + Send>;
@@ -740,18 +740,19 @@ impl Api {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use impresario_engine::agent::{Agent, GreedyAgent};
+    use impresario_engine::agent::Agent;
+    use impresario_bot_live_input::LiveInputAgent;
 
     /// A save naming a bot that has since been removed still loads, with
     /// live-input in that seat and the position unchanged.
     #[test]
     fn saves_with_retired_bots_load() {
         fn bot(_: SeatKind, seed: u64) -> Option<Bot> {
-            Some(Box::new(GreedyAgent::new(seed)))
+            Some(Box::new(LiveInputAgent::new(seed)))
         }
         let config = Arc::new(GameConfig::embedded());
         let mut game = Game::new(config, 3, 7).unwrap();
-        let mut agents: Vec<GreedyAgent> = (1..4).map(GreedyAgent::new).collect();
+        let mut agents: Vec<LiveInputAgent> = (1..4).map(LiveInputAgent::new).collect();
         while game.history().len() < 60 || game.current_player() != Some(PlayerId(0)) {
             let p = game.current_player().unwrap();
             let action = agents[p.0].choose_action(&game, &game.legal_actions());
@@ -761,7 +762,7 @@ mod tests {
         let mut api = Api::new(GameConfig::embedded(), kinds, bot, || 7);
         for retired in [
             "tuned-1", "tuned-2", "int-event", "search", "oracle", "maestro", "chameleon", "trader",
-            "planner", "auctioneer", "showman", "rollout",
+            "planner", "auctioneer", "showman", "rollout", "house", "greedy", "random",
         ] {
             let save = serde_json::json!({
                 "seats": ["human", retired, "live-input"], "seed": 7, "history": game.history(),
@@ -787,7 +788,7 @@ mod tests {
             log: Vec::new(),
             online: None,
         };
-        let mut agents: Vec<GreedyAgent> = (1..4).map(GreedyAgent::new).collect();
+        let mut agents: Vec<LiveInputAgent> = (1..4).map(LiveInputAgent::new).collect();
         while let Some(p) = s.game.current_player() {
             let view = serde_json::to_value(view_with("t", &s, None)).unwrap();
             let left = &view["bag_tokens"];
@@ -813,13 +814,13 @@ mod tests {
     #[test]
     fn log_carries_rolls() {
         fn bot(_: SeatKind, seed: u64) -> Option<Bot> {
-            Some(Box::new(impresario_engine::agent::RandomAgent::new(seed)))
+            Some(Box::new(LiveInputAgent::new(seed)))
         }
-        let mut api = Api::new(GameConfig::embedded(), vec![SeatKind::Random], bot, || 7);
+        let mut api = Api::new(GameConfig::embedded(), vec![SeatKind::LiveInput], bot, || 7);
         let (status, body) = api.route(
             "POST",
             "/api/games",
-            r#"{"seats":["random","random","random"]}"#,
+            r#"{"seats":["live-input","live-input","live-input"]}"#,
         );
         assert_eq!(status, 200, "{body}");
         let v: Value = serde_json::from_str(&body).unwrap();
@@ -840,13 +841,13 @@ mod tests {
     #[test]
     fn log_carries_what_final_scores_are_made_of() {
         fn bot(_: SeatKind, seed: u64) -> Option<Bot> {
-            Some(Box::new(GreedyAgent::new(seed)))
+            Some(Box::new(LiveInputAgent::new(seed)))
         }
-        let mut api = Api::new(GameConfig::embedded(), vec![SeatKind::Greedy], bot, || 7);
+        let mut api = Api::new(GameConfig::embedded(), vec![SeatKind::LiveInput], bot, || 7);
         let (status, body) = api.route(
             "POST",
             "/api/games",
-            r#"{"seats":["greedy","greedy","greedy"]}"#,
+            r#"{"seats":["live-input","live-input","live-input"]}"#,
         );
         assert_eq!(status, 200, "{body}");
         let live: Value = serde_json::from_str(&body).unwrap();
@@ -857,7 +858,7 @@ mod tests {
             for (i, p) in v["players"].as_array().unwrap().iter().enumerate() {
                 let log = v["log"].as_array().unwrap();
                 let last = log.iter().rfind(|e| e["best"]["player"] == i);
-                let best = &last.expect("every greedy bot produces")["best"];
+                let best = &last.expect("every bot produces")["best"];
                 let b: ScoreBreakdown = serde_json::from_value(best["breakdown"].clone()).unwrap();
                 assert_eq!(best["spectators"], p["best_score"]);
                 assert_eq!(Value::from(b.total()), p["best_score"]);

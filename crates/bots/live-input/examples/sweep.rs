@@ -2,15 +2,14 @@
 //! numbers) against a fixed field and reports win rate, placement and score.
 //!
 //! cargo run --release -p impresario-bot-live-input --example sweep -- \
-//!     --games 4000 --sizes 4 --field house --seats 1 \
-//!     --variants "house;core;core{plan=TEPE}"
+//!     --games 4000 --sizes 4 --field core --seats 1 \
+//!     --variants "core;core{plan=TEPE}"
 //!
-//! Agent specs: `house`, `greedy`, `random`, `core{k=v,...}` (live-input with
-//! param overrides; `li` is the same). `--field` is
+//! Agent spec: `core{k=v,...}`, live-input with param overrides. `--field` is
 //! a list of specs separated by `|`; opponents are drawn from it per seat.
 
 use impresario_bot_live_input::{CoreAgent, Params};
-use impresario_engine::agent::{Agent, GreedyAgent, RandomAgent};
+use impresario_engine::agent::Agent;
 use impresario_engine::rng::Rng;
 use impresario_engine::{Game, GameConfig};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -26,10 +25,7 @@ fn split_spec(spec: &str) -> (&str, &str) {
 fn make(spec: &str, seed: u64) -> Box<dyn Agent> {
     let (kind, over) = split_spec(spec.trim());
     match kind {
-        "house" => Box::new(impresario_bot_house::HouseAgent::new(seed)),
-        "greedy" => Box::new(GreedyAgent::new(seed)),
-        "random" => Box::new(RandomAgent::new(seed)),
-        "core" | "li" => {
+        "core" => {
             let p = Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
             Box::new(CoreAgent::with_params(seed, p))
         }
@@ -56,11 +52,11 @@ fn main() {
     let get = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
     let games: usize = get("--games").map_or(2000, |s| s.parse().unwrap());
     let sizes: Vec<usize> = get("--sizes").unwrap_or("4".into()).split(',').map(|s| s.parse().unwrap()).collect();
-    let field: Vec<String> = get("--field").unwrap_or("house".into()).split('|').map(String::from).collect();
+    let field: Vec<String> = get("--field").unwrap_or("core".into()).split('|').map(String::from).collect();
     let seats: usize = get("--seats").map_or(1, |s| s.parse().unwrap());
     let seed0: u64 = get("--seed").map_or(1000, |s| s.parse().unwrap());
     let threads: usize = get("--threads").map_or(16, |s| s.parse().unwrap());
-    let variants: Vec<String> = get("--variants").unwrap_or("house;core".into()).split(';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+    let variants: Vec<String> = get("--variants").unwrap_or("core".into()).split(';').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
 
     let config = Arc::new(GameConfig::embedded());
     let jobs: Vec<(usize, usize)> = (0..variants.len()).flat_map(|v| (0..games).map(move |g| (v, g))).collect();

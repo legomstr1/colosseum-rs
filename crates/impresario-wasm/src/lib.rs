@@ -249,7 +249,7 @@ mod tests {
         let (status, _) = api.route(
             "POST",
             "/api/games",
-            r#"{"seats":["human","house","house"]}"#,
+            r#"{"seats":["human","nobody","nobody"]}"#,
         );
         assert_eq!(status, 400);
     }

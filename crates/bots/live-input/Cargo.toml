@@ -9,6 +9,3 @@ description = "Impresario bot: the house plan, tuned by sweeps, plus money trade
 impresario-engine.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-
-[dev-dependencies]
-impresario-bot-house = { path = "../house" }

@@ -1,6 +1,6 @@
 # Live-input bot: sweep results (2026-11-21)
 
-The bots named here other than house, greedy and random, and
+Every other bot named here, and
 live-input's Monte Carlo search with its raw outputs, were removed on
 2026-12-29. They are in git history (last on commit 361cd63).
 
@@ -51,7 +51,7 @@ large handicap against anyone else, and people aren't house bots.
 
 - `descend.py`: coordinate-descent tuner (`descend.log` has every batch, `best.txt` the result).
 - `batch1-3.txt`: raw sweep outputs.
-- Harness: `cargo run --release -p impresario-bot-live-input --example sweep -- --games 2000 --field "house" --variants "house;core"` (options are listed at the top of `crates/bots/live-input/examples/sweep.rs`).
+- Harness: `cargo run --release -p impresario-bot-live-input --example sweep -- --games 2000 --field "core" --variants "core;core{plan=TEPE}"` (options are listed at the top of `crates/bots/live-input/examples/sweep.rs`).
 
 ## Fixes from the first online games (2026-12-29)
 

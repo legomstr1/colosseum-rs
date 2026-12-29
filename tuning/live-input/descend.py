@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 EXE = os.path.join(HERE, "..", "..", "target", "release", "examples", "sweep")
 MINUTES = float(sys.argv[1]) if len(sys.argv) > 1 else 90
 GAMES = int(sys.argv[2]) if len(sys.argv) > 2 else 4000
-FIELD = sys.argv[3] if len(sys.argv) > 3 else "house"
+FIELD = sys.argv[3] if len(sys.argv) > 3 else "core"
 MARGIN = 0.5
 
 best = {

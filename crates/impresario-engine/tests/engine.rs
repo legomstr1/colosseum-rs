@@ -1,6 +1,32 @@
-use impresario_engine::agent::{play_out, Agent, GreedyAgent, RandomAgent};
+use impresario_bot_live_input::LiveInputAgent;
+use impresario_engine::agent::{play_out, Agent};
+use impresario_engine::rng::Rng;
 use impresario_engine::*;
+use std::mem::discriminant;
 use std::sync::Arc;
+
+/// Picks a random kind of action, then a random action of that kind, so
+/// that long lists (like every possible bid) don't drown out the rest. It
+/// reaches positions no sensible player would.
+struct RandomMoves(Rng);
+
+impl Agent for RandomMoves {
+    fn name(&self) -> String {
+        "random moves".into()
+    }
+
+    fn choose_action(&mut self, _game: &Game, legal: &[Action]) -> Action {
+        let mut kinds = Vec::new();
+        for a in legal {
+            if !kinds.contains(&discriminant(a)) {
+                kinds.push(discriminant(a));
+            }
+        }
+        let kind = kinds[self.0.below(kinds.len())];
+        let of_kind: Vec<&Action> = legal.iter().filter(|a| discriminant(*a) == kind).collect();
+        of_kind[self.0.below(of_kind.len())].clone()
+    }
+}
 
 fn config() -> Arc<GameConfig> {
     Arc::new(GameConfig::embedded())
@@ -104,10 +130,11 @@ fn bot_games_finish_with_invariants_intact() {
             let mut game = new_game(n, seed);
             let mut agents: Vec<Box<dyn Agent>> = (0..n)
                 .map(|i| -> Box<dyn Agent> {
-                    if (i + seed as usize).is_multiple_of(2) {
-                        Box::new(GreedyAgent::new(seed * 10 + i as u64))
+                    // The bot is much slower than random moves, so it joins one game in four.
+                    if seed.is_multiple_of(4) && i.is_multiple_of(2) {
+                        Box::new(LiveInputAgent::new(seed * 10 + i as u64))
                     } else {
-                        Box::new(RandomAgent::new(seed * 10 + i as u64))
+                        Box::new(RandomMoves(Rng::new(seed * 10 + i as u64)))
                     }
                 })
                 .collect();
@@ -126,28 +153,10 @@ fn bot_games_finish_with_invariants_intact() {
 }
 
 #[test]
-fn greedy_bots_score_more_than_random_ones() {
-    let (mut greedy, mut random) = (0u64, 0u64);
-    for seed in 0..30 {
-        let mut game = new_game(4, seed);
-        let mut agents: Vec<Box<dyn Agent>> = vec![
-            Box::new(GreedyAgent::new(seed)),
-            Box::new(RandomAgent::new(seed + 1)),
-            Box::new(GreedyAgent::new(seed + 2)),
-            Box::new(RandomAgent::new(seed + 3)),
-        ];
-        play_out(&mut game, &mut agents);
-        greedy += (game.players()[0].best_score + game.players()[2].best_score) as u64;
-        random += (game.players()[1].best_score + game.players()[3].best_score) as u64;
-    }
-    assert!(greedy > random, "greedy {greedy} vs random {random}");
-}
-
-#[test]
 fn replay_and_serialization_reproduce_the_game() {
     let mut game = new_game(4, 99);
     let mut agents: Vec<Box<dyn Agent>> = (0..4)
-        .map(|i| Box::new(GreedyAgent::new(i)) as Box<dyn Agent>)
+        .map(|i| Box::new(LiveInputAgent::new(i)) as Box<dyn Agent>)
         .collect();
     play_out(&mut game, &mut agents);
 

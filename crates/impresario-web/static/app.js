@@ -34,7 +34,7 @@ const NOBLES = {
 // Tokens that can't change hands in a trade.
 const UNTRADEABLE = new Set(['Emperor', 'SpecialEvent']);
 const SEAT_LABEL = {
-  human: 'Human', 'live-input': 'Live-input', house: 'House', greedy: 'Greedy', random: 'Random',
+  human: 'Human', 'live-input': 'Live-input',
 };
 // Seat kinds this server offers (GET /api/seats); every kind until it answers.
 let seatKinds = Object.keys(SEAT_LABEL);
@@ -46,7 +46,7 @@ const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 
 let config = null;
 let view = null;
 let ui = freshUi();
-let setup = { seats: ['human', 'house', 'house'], seed: '', more: false };
+let setup = { seats: ['human', 'live-input', 'live-input'], seed: '', more: false };
 let handlers = [];
 let showPrograms = false;
 let showMarkets = false;

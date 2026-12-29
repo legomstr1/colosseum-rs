@@ -153,7 +153,8 @@ mod tests {
     use super::*;
     use impresario_engine::GameConfig;
     use impresario_engine::GameEvent;
-    use impresario_engine::agent::{Agent, GreedyAgent};
+    use impresario_engine::agent::Agent;
+    use impresario_bot_live_input::LiveInputAgent;
     use std::sync::Arc;
 
     #[test]
@@ -181,7 +182,7 @@ mod tests {
     fn recovers_a_bot_game_from_its_log() {
         let config = Arc::new(GameConfig::embedded());
         let mut game = Game::new(config.clone(), 3, 7).unwrap();
-        let mut bots: Vec<GreedyAgent> = (0..3).map(|i| GreedyAgent::new(i + 1)).collect();
+        let mut bots: Vec<LiveInputAgent> = (0..3).map(|i| LiveInputAgent::new(i + 1)).collect();
         let mut log = Vec::new();
         for _ in 0..120 {
             let Some(p) = game.current_player() else {

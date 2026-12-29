@@ -1,7 +1,7 @@
 //! `impresario-web`: serves the browser UI and its JSON API.
 //!
 //! The API lives in `impresario-session` so the WebAssembly build can serve
-//! the same requests inside the browser. This binary adds every bot and
+//! the same requests inside the browser. This binary adds the bot and
 //! HTTP.
 
 use axum::Router;
@@ -12,7 +12,6 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use clap::Parser;
 use impresario_engine::GameConfig;
-use impresario_engine::agent::{GreedyAgent, RandomAgent};
 use impresario_session::{Api, Bot, SeatKind};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -43,13 +42,7 @@ struct Cli {
 }
 
 /// Every seat kind the setup screen offers, in menu order.
-const KINDS: &[SeatKind] = &[
-    SeatKind::Human,
-    SeatKind::LiveInput,
-    SeatKind::House,
-    SeatKind::Greedy,
-    SeatKind::Random,
-];
+const KINDS: &[SeatKind] = &[SeatKind::Human, SeatKind::LiveInput];
 
 fn make_bot(kind: SeatKind, bot_seed: u64) -> Option<Bot> {
     match kind {
@@ -57,9 +50,6 @@ fn make_bot(kind: SeatKind, bot_seed: u64) -> Option<Bot> {
         SeatKind::LiveInput => Some(Box::new(impresario_bot_live_input::LiveInputAgent::new(
             bot_seed,
         ))),
-        SeatKind::House => Some(Box::new(impresario_bot_house::HouseAgent::new(bot_seed))),
-        SeatKind::Greedy => Some(Box::new(GreedyAgent::new(bot_seed))),
-        SeatKind::Random => Some(Box::new(RandomAgent::new(bot_seed))),
     }
 }
 
