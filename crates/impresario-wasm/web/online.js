@@ -36,6 +36,7 @@ export function startOnline(code, local) {
   let retry = 0;
   let botRunner = null;
   let botPending = null;
+  let botTimer = 0;
   let seats = [];
   let seed = 0;
 
@@ -160,6 +161,10 @@ export function startOnline(code, local) {
     if (o.standIn.length === seats.length) client.set_stand_ins(JSON.stringify(o.standIn));
     // A finished game has no seats to take: just show it.
     if (client.current_player() < 0) watching = true;
+    // A bot's move sent just before the connection dropped may never have
+    // arrived: let maybeBot send it again.
+    clearTimeout(botTimer);
+    botPending = null;
     o.state = you.seat !== null || watching ? 'playing' : 'join';
     show();
     maybeBot();
@@ -224,7 +229,8 @@ export function startOnline(code, local) {
     const key = `${at}/${wait}`; // runs again if bot duty moves here
     if (botPending === key) return;
     botPending = key;
-    setTimeout(() => {
+    clearTimeout(botTimer);
+    botTimer = setTimeout(() => {
       if (botPending !== key || !client || client.history_len() !== at || !client.bot_to_act()) return;
       const action = client.bot_action();
       if (action) send({ action: { index: at, action: JSON.parse(action), bot: true } });
