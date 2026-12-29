@@ -353,21 +353,24 @@ function renderLogin() {
 function savedName() {
   try { return localStorage.getItem('impresario.name') || ''; } catch { return ''; }
 }
+function saveName(name) {
+  try { localStorage.setItem('impresario.name', name); } catch { /* storage off */ }
+}
 // The name typed on this screen, remembered; asks for one if it's empty.
 function typedName() {
   const el = document.getElementById('pname');
   const name = el ? el.value.trim() : savedName();
   if (!name) { toast('Enter your name first'); el?.focus(); return null; }
-  try { localStorage.setItem('impresario.name', name); } catch { /* storage off */ }
+  saveName(name);
   return name;
 }
 
 function joinByCode() {
+  if (!typedName()) return;
   const el = document.getElementById('joincode');
   const code = el.value.trim().toUpperCase();
-  const name = document.getElementById('pname')?.value.trim();
-  if (name) try { localStorage.setItem('impresario.name', name); } catch { /* storage off */ }
   if (!/^[0-9A-Z]{6}$/.test(code)) { toast('A game code has 6 letters and digits'); el.focus(); return; }
+  try { sessionStorage.setItem('impresario.sit', code); } catch { /* storage off */ }
   location.href = `${location.pathname}?g=${code}`;
 }
 
@@ -439,7 +442,8 @@ function renderLobby(o) {
   }).join('');
   const open = o.seats.filter((k, i) => k === 'human' && !o.names[i]).length;
   const hostName = o.host !== null ? o.names[o.host] : '';
-  const note = hosting ? (open ? `${open === 1 ? 'A bot plays the open seat' : `Bots play the ${open} open seats`} until someone takes ${open === 1 ? 'it' : 'one'}.` : 'Every seat is filled.')
+  const away = o.seats.map((k, i) => (k === 'human' && o.names[i] && !o.connected[i] ? o.names[i] : '')).filter(Boolean);
+  const note = hosting ? (away.length ? `${esc(new Intl.ListFormat('en').format(away))} ${away.length === 1 ? "isn't" : "aren't"} here yet. If you start now, bots play the empty seats until someone takes them.` : open ? `${open === 1 ? 'A bot plays the open seat' : `Bots play the ${open} open seats`} until someone takes ${open === 1 ? 'it' : 'one'}.` : 'Every seat is filled.')
     : seated ? `Waiting for ${esc(hostName)} to start the game.`
       : open ? 'Pick an open seat to play.' : `Every seat is taken. ${hostName ? `Ask ${esc(hostName)} to add one, or stay` : 'Stay'} here to watch.`;
   return menuPage(`
@@ -447,7 +451,7 @@ function renderLobby(o) {
       <div class="card"><h3>Invite friends</h3>
         <div class="row"><input class="input" id="invite" readonly value="${esc(inviteLink())}" style="flex:1;min-width:0"><button class="btn" data-h="${on(copyInvite)}">Copy link</button></div>
         <div class="muted" style="margin-top:8px">Or give them the game code: <b>${esc(o.code)}</b></div></div>
-      ${seated ? '' : `<div class="card"><h3>Your name</h3><input class="input" id="pname" maxlength="24" placeholder="Name" value="${esc(savedName())}"></div>`}
+      <div class="card"><h3>Your name</h3><input class="input" id="pname" aria-label="Your name" maxlength="24" placeholder="Name" value="${esc(seated ? o.names[o.seat] : savedName())}"></div>
       <div class="card"><h3>Seats (${o.seats.length})</h3>
         <div style="display:flex;flex-direction:column;gap:10px">${rows}</div>
         ${hosting ? `<div class="btns" style="margin-top:12px;justify-content:flex-start"><button class="btn small" ${o.seats.length >= max ? `disabled title="${max} players at most"` : ''} data-h="${on(() => o.addSeat())}">Add seat</button></div>` : ''}</div>
@@ -1204,11 +1208,28 @@ const SCORE_PARTS = [
   ['podiums', 'Podiums', ''],
   ['medals', 'Medals', 'Medals spent on the event'],
 ];
+// What to do after a game. Online, the first player to press Play again opens
+// a waiting room with everyone's seat kept; the others then join it.
+function againButtons() {
+  const small = (label, fn, cls = '') => `<button class="btn small ${cls}" data-h="${on(fn)}">${label}</button>`;
+  if (view.replay) return '';
+  if (!view.online) return small('Play again', playAgainLocal, 'primary') + small('New game', newGame);
+  const o = window.impresarioOnline;
+  const next = o.again ? small(o.seat === null ? 'Watch next game' : `Join ${esc(o.again.name || 'the')}${o.again.name ? "'s" : ''} next game`, () => o.playAgain(), 'primary')
+    : o.seat !== null ? small('Play again', () => o.playAgain(), 'primary') : '';
+  return next + small('Leave', newGame);
+}
+// The same seats again, with a new seed.
+function playAgainLocal() {
+  setup.seats = [...view.seats];
+  setup.seed = '';
+  startGame();
+}
 function gameOverInner() {
   const wide = window.innerWidth >= 900; // as in drawRing
   const across = wide ? 'col' : 'row'; // what a source of points heads
   const nil = '<td class="nil">–</td>';
-  const again = `<button class="btn small primary" data-h="${on(newGame)}">New game</button>`;
+  const again = `<div class="again">${againButtons()}</div>`;
   const heads = [
     `<td>${wide ? again : ''}</td>`,
     `<th scope="${across}">Best event</th>`,
@@ -1736,12 +1757,20 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('input', (e) => {
   if (e.target.id === 'seed') { setup.seed = e.target.value; return; }
+  if (e.target.id === 'pname') { if (e.target.value.trim()) saveName(e.target.value.trim()); return; }
   if (e.target.id === 'replay-range') document.getElementById('replay-label').textContent = `Move ${e.target.value} / ${view.replay.total}`;
 });
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'replay-range') { gotoStep(Number(e.target.value)); return; }
   if (e.target.id === 'speed') { setSpeed(e.target.value); return; }
+  if (e.target.id === 'pname') {
+    // Already sitting in a waiting room: rename the seat.
+    const o = window.impresarioOnline;
+    const name = e.target.value.trim();
+    if (o && o.state === 'lobby' && o.seat !== null && name) o.join(o.seat, name);
+    return;
+  }
   if (e.target.id === 'loadfile') { if (e.target.files[0]) loadSaveFile(e.target.files[0]); return; }
   const el = e.target.closest('select.seat-kind');
   if (!el) return;

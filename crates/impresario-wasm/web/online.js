@@ -9,7 +9,8 @@
 import { OnlineClient } from './pkg/impresario_wasm.js';
 
 const TOKEN = (code) => `impresario.online.${code}`;
-// Set by app.js to the code of a game this tab has just created.
+// Set by app.js to the code of a game this tab has just created or joined by
+// code: its player sits down without being asked again.
 const SIT = 'impresario.sit';
 // How long the other players' browsers give the bot runner's before they
 // send a bot's move themselves (a phone that went to sleep stays connected).
@@ -39,6 +40,7 @@ export function startOnline(code, local) {
   let botTimer = 0;
   let seats = [];
   let seed = 0;
+  let wantAgain = false;
 
   const o = {
     code,
@@ -49,6 +51,7 @@ export function startOnline(code, local) {
     standIn: [],
     host: null, // the seat that runs the waiting room
     seat: null, // this browser's seat
+    again: null, // {code, name}: the next game, once a player has asked for it
     start,
     // Also takes over a seat whose player isn't connected.
     join(seat, name) {
@@ -62,6 +65,12 @@ export function startOnline(code, local) {
     setSeat(seat, kind) { send({ setseat: { seat, kind } }); },
     removeSeat(seat) { send({ removeseat: { seat } }); },
     startGame() { send({ start: {} }); },
+    // After the game: go to the group's next game, opening it if need be.
+    playAgain() {
+      if (o.again) { goOn(); return; }
+      wantAgain = true;
+      send({ again: {} });
+    },
     watch() {
       watching = true;
       o.state = 'playing';
@@ -120,7 +129,23 @@ export function startOnline(code, local) {
     else if (msg.hello) hello(msg.hello);
     else if (msg.applied) applied(msg.applied);
     else if (msg.seats) seatsUpdate(msg.seats);
+    else if (msg.again) nextGame(msg.again);
     else if (msg.error) window.impresarioToast(msg.error.message);
+  }
+
+  // This seat's token holds the same seat in the next game.
+  function goOn() {
+    if (you.token) write(TOKEN(o.again.code), you.token);
+    location.href = `${location.pathname}?g=${o.again.code}`;
+  }
+
+  // Whoever asked goes straight there; the others may still be looking at
+  // the scores, so they get a button.
+  function nextGame(again) {
+    o.again = again;
+    if (wantAgain) { goOn(); return; }
+    window.impresarioToast(`${again.name || 'Someone'} is ready to play again`);
+    window.impresarioPatch(() => {});
   }
 
   function setYou(next) {
@@ -140,17 +165,23 @@ export function startOnline(code, local) {
     setYou(l.you);
     o.state = 'lobby';
     window.impresarioShow(null);
-    // The player who made the game sits down without being asked again.
-    let sit = false;
-    try {
-      sit = sessionStorage.getItem(SIT) === code;
-      if (sit) sessionStorage.removeItem(SIT);
-    } catch { /* storage off */ }
+    const sit = takeSit();
     const open = l.seats.findIndex((k, i) => k === 'human' && !l.names[i]);
     if (sit && you.seat === null && open >= 0) o.join(open, read('impresario.name'));
   }
 
+  // Whether to sit down unasked; true at most once.
+  function takeSit() {
+    try {
+      const sit = sessionStorage.getItem(SIT) === code;
+      if (sit) sessionStorage.removeItem(SIT);
+      return sit;
+    } catch { return false; /* storage off */ }
+  }
+
   function hello(h) {
+    takeSit(); // the game has started: which seat to take is their choice
+    o.again = h.again || null;
     seats = h.seats;
     seed = h.seed;
     o.seats = h.seats;
