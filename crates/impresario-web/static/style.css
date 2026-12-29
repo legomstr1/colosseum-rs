@@ -229,42 +229,51 @@ button.mk:hover { border-color: var(--ink); }
 .stage.watch .opt:disabled { opacity: .7; }
 .mkstrip .mk { --tok: max(18px, calc(var(--s) * .26)); gap: 4px; padding: 8px; min-height: 0; min-width: 48px; border-radius: 12px; }
 
-/* trading */
-.stage.trade { justify-content: space-between; align-items: stretch; gap: 10px; padding: 14px 18px; }
-.trow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.hand-line { display: flex; align-items: center; justify-content: center; padding: 8px 12px; border-radius: 14px; background: color-mix(in srgb, var(--pc) 8%, white); border: 1.5px solid color-mix(in srgb, var(--pc) 35%, white); min-height: calc(var(--tok) + 18px); --tok: calc(var(--s) * .3); }
-.hand-line.dim .tokbtn:not(.leaving) { opacity: .35; }
-.hand { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-.hgrp { display: inline-flex; gap: 3px; }
-.deal { display: flex; flex-direction: column; gap: 8px; align-items: center; --tok: calc(var(--s) * .3); }
-.deal.big { flex: 1; justify-content: center; --tok: calc(var(--s) * .36); }
-.flow { display: grid; grid-template-columns: 60px minmax(0, auto) 26px 60px; gap: 10px; align-items: center; }
-.flow .who { display: inline-flex; align-items: center; justify-content: center; height: 28px; border-radius: 999px; font-weight: 750; font-size: 12px; color: #fff; }
-.flow .who.a { background: var(--a); }
-.flow .who.b { background: var(--b); }
-.flow .tray { display: flex; align-items: center; gap: 4px; min-width: 240px; min-height: calc(var(--tok) + 14px); padding: 6px 10px; border-radius: 12px; background: #fff; border: 1.5px dashed var(--line-strong); flex-wrap: wrap; }
-.flow .arrow { font-size: 20px; color: #9b8c6e; text-align: center; }
-.cpile { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; font-weight: 750; color: #7a5a00; background: var(--gold-soft); border-radius: 999px; padding: 2px 9px; }
-.cstep { margin-left: auto; display: inline-flex; align-items: center; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; background: var(--bg); }
-.cstep button { border: 0; background: none; width: 26px; height: 26px; cursor: pointer; }
-.cstep button:hover { background: var(--soft); }
+/* trading: a panel per player, side by side; each says who gives what to whom */
+.stage.trade { justify-content: safe center; align-items: stretch; gap: clamp(6px, calc(var(--s) * .14), 14px); padding: clamp(8px, calc(var(--s) * .14), 16px) 18px; --tok: clamp(20px, calc(var(--s) * .6 - 16px), 44px); }
+.trow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.thead { display: flex; align-items: center; justify-content: center; gap: 6px 8px; flex-wrap: wrap; font-size: 16px; font-weight: 650; min-height: 30px; }
+.thead .stamp { margin-left: 6px; }
+.who-chip .nm { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+.tlabel b, .tfoot .btn .nm { display: inline-block; vertical-align: bottom; max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tdeal { display: grid; grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr); gap: 8px; align-items: stretch; }
+.tside { min-width: 0; display: flex; flex-direction: column; gap: 7px; padding: 8px 10px; border-radius: 16px; border: 2px solid color-mix(in srgb, var(--pc) 55%, white); background: color-mix(in srgb, var(--pc) 8%, white); }
+.tsh { display: flex; align-items: center; gap: 8px; }
+.tsh .who-chip { min-width: 0; height: 24px; }
+.tcoins { display: inline-flex; align-items: center; gap: 4px; font-weight: 750; white-space: nowrap; }
+.tcoins .ic { color: #b08a20; }
+.tcoins .after { color: var(--muted); font-weight: 650; }
+.tgive { padding: 5px 10px 7px; border-radius: 12px; background: #fff; border: 2px solid var(--pc); }
+.tlabel { font-size: 12.5px; color: #5b5446; }
+.tlabel b { color: var(--ink); }
+.tray { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; min-height: max(28px, var(--tok)); margin-top: 3px; }
+.tkeep { display: flex; align-items: center; gap: 8px; }
+.tkeep > .tlabel { flex: none; width: 66px; }
+.hand { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.hgrp { display: inline-flex; gap: 2px; }
+.stage.trade .tkeep { --tok: clamp(20px, calc(var(--s) * .45 - 10px), 36px); }
+.tswap { place-self: center; pointer-events: none; text-align: center; font-size: 24px; color: #9b8c6e; }
+.tdeal.rejected .tgive { border-style: dashed; opacity: .6; }
+.cpile { display: inline-flex; align-items: center; gap: 3px; margin-left: 4px; font-weight: 750; color: #7a5a00; background: var(--gold-soft); border-radius: 999px; padding: 2px 9px; }
+.cstep { margin-left: auto; flex: none; display: inline-flex; align-items: center; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; background: var(--bg); }
+.cstep button { border: 0; background: none; width: 30px; height: 26px; cursor: pointer; }
+.cstep button:hover:not(:disabled) { background: var(--soft); }
+.cstep button:disabled { opacity: .3; cursor: default; }
 .cstep span { min-width: 42px; display: inline-flex; gap: 3px; align-items: center; justify-content: center; font-weight: 700; color: #7a5a00; }
-.order { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; }
-.odot { padding: 2px 8px; border-radius: 999px; border: 1.5px solid var(--pc); font-weight: 650; opacity: .55; }
+/* Stays in view when full hands make the stage scroll. */
+.tfoot { position: sticky; bottom: calc(-1 * clamp(8px, calc(var(--s) * .14), 16px)); z-index: 1; padding: 4px 0; background: var(--bg); }
+.tfoot .btn.big { padding: 8px 18px; }
+.btn.yes { background: #2f8a57; border-color: #2f8a57; color: #fff; }
+.btn.no { color: #b4473b; }
+.asides { text-align: center; font-size: 12.5px; color: var(--muted); }
+.stamp.wait.mine { color: var(--ink); border-color: var(--ink); }
+.order { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 11.5px; }
+.odot { padding: 2px 8px; border-radius: 999px; border: 1.5px solid var(--pc); font-weight: 650; opacity: .55; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .odot.now { background: var(--pc); color: #fff; opacity: 1; }
 .osep { color: #b9ad97; }
-.pdot { border: 2px solid var(--pc); background: #fff; border-radius: 999px; padding: 4px 11px; font-weight: 700; font-size: 12px; cursor: pointer; color: var(--ink); }
+.pdot { border: 2px solid var(--pc); background: #fff; border-radius: 999px; padding: 4px 12px; font-weight: 700; font-size: 13px; cursor: pointer; color: var(--ink); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pdot.on { background: var(--pc); color: #fff; }
-.was { display: flex; flex-direction: column; gap: 2px; opacity: .5; --tok: 16px; }
-.was .flow { grid-template-columns: 38px auto 16px 38px; gap: 5px; }
-.was .flow .who { height: 18px; font-size: 10px; }
-.was .flow .tray { min-width: 0; min-height: 0; padding: 2px 6px; }
-.round-btn { width: 54px; height: 54px; border-radius: 999px; border: 2px solid var(--line-strong); background: #fff; font-size: 22px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-.round-btn.yes { background: #2f8a57; border-color: #2f8a57; color: #fff; }
-.round-btn.no { color: #b4473b; }
-.round-btn.counter { color: #6b6355; }
-.round-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 4px 0 var(--line-strong); }
-.round-btn:disabled { opacity: .3; cursor: default; }
+.was { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 12.5px; font-weight: 400; color: var(--muted); margin-left: 8px; }
 
 /* producing */
 .prod { display: flex; gap: 30px; align-items: center; justify-content: center; flex-wrap: wrap; }
@@ -414,6 +423,34 @@ button.plist-row:hover { background: var(--soft); box-shadow: inset 0 0 0 1.5px 
   .seat.me .col-b { width: auto; }
   .plist-head, .plist-row { grid-template-columns: 34px 50px minmax(0, 1fr) 60px; }
   .plist-head .falloff, .plist-row .falloff { display: none; }
+}
+/* Short windows leave the stage little height: labels sit beside the tokens. */
+@media (max-height: 800px) and (min-width: 901px) {
+  .tside { gap: 5px; padding: 6px 8px; }
+  .tgive { display: flex; align-items: center; gap: 8px; padding: 2px 8px; }
+  .tgive > .tlabel { flex: 0 1 auto; max-width: 45%; }
+  .tray { flex: 1; margin-top: 0; }
+  .tkeep > .tlabel { width: auto; }
+  .tkeep .hand { gap: 3px 5px; }
+  .tkeep .hgrp { gap: 1px; }
+  .stage.trade .tfoot .btn.big { padding: 5px 16px; }
+  .stage.trade .pb-foot .btn { padding: 2px 9px; }
+  .tfoot, .tfoot .order { flex-wrap: nowrap; }
+  .tfoot .order { min-width: 0; overflow: hidden; }
+  .tfoot .order > .muted { display: none; }
+  .tfoot .odot { max-width: 84px; }
+  .tfoot .btn .nm { max-width: 90px; }
+  .tgive > .tlabel { white-space: nowrap; max-width: none; }
+  .tlabel b { max-width: 80px; }
+}
+@media (max-width: 640px) {
+  .stage.trade { padding: 12px 10px; --tok: 26px; }
+  .stage.trade .tkeep { --tok: 26px; }
+  .tdeal { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .tswap { transform: rotate(90deg); line-height: 1; }
+  .cstep button { width: 38px; height: 34px; }
+  .tfoot .btn { flex: 1 1 auto; }
+  .tfoot .spacer { flex-basis: 100%; }
 }
 .toast[hidden] { display: none; }
 .bench .seat.opp:last-child .pop { left: auto; }
