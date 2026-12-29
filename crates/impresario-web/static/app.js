@@ -1029,10 +1029,13 @@ function producingStage(take) {
     const txt = roman(face);
     return `<button class="bigdie ${used ? 'used' : ''} ${!ui.medal && (die === i || die === 'both') && !used ? 'on' : ''}" ${ok ? `data-h="${on(() => { ui.die = i; ui.medal = false; ui.noble = null; drawRing(); })}"` : 'disabled'} title="${used ? 'Used' : `Move ${Array.isArray(face) ? face.join(', ') : face}`}"><span class="roman ${txt.length > 3 ? 'long' : ''}">${txt}</span></button>`;
   };
-  const dice = ph.rolled ? `<div class="dicepair">${ph.dice.map((f, i) => (i ? `${ph.dice.length === 2 ? `<button class="link ${die === 'both' && !ui.medal ? 'on' : ''}" ${both ? `data-h="${on(() => { ui.die = 'both'; ui.medal = false; ui.noble = null; drawRing(); })}"` : 'disabled'} title="Both dice on one noble">+</button>` : ''}` : '') + dieBtn(f, i)).join('')}</div>` : '';
-  // Medals to spend on the event (each adds spectators).
+  // Once every die is used they only take room from the programs.
+  const dice = ph.rolled && !ph.used.every(Boolean) ? `<div class="dicepair">${ph.dice.map((f, i) => (i ? `${ph.dice.length === 2 ? `<button class="link ${die === 'both' && !ui.medal ? 'on' : ''}" ${both ? `data-h="${on(() => { ui.die = 'both'; ui.medal = false; ui.noble = null; drawRing(); })}"` : 'disabled'} title="Both dice on one noble">+</button>` : ''}` : '') + dieBtn(f, i)).join('')}</div>` : '';
+  // Medals to spend on the event (each adds spectators). Unspent medals are
+  // worth nothing after the last round, so there the count starts at all of them.
   const medalValues = [...new Set(produce.map((l) => body(l.action).medals))].sort((a, b) => a - b);
-  if (!medalValues.includes(ui.medals)) ui.medals = medalValues[0] ?? 0;
+  const lastRound = view.round >= view.num_rounds;
+  if (!medalValues.includes(ui.medals)) ui.medals = (lastRound ? medalValues.at(-1) : medalValues[0]) ?? 0;
   // Produced programs stay here: an event can be produced again.
   const cards = view.players[mine].programs.map((pr) => {
     const ev = event(pr.id);
@@ -1044,13 +1047,14 @@ function producingStage(take) {
       ${l ? `<span class="pscore">${icon('spectators')}${spectatorsIn(l.text)}</span>` : ''}`;
     return l ? `<button class="pcard" title="${esc(l.text)}" data-h="${on(() => act(l.action))}">${inner}</button>` : `<div class="pcard off">${inner}</div>`;
   }).join('');
-  const medalPick = medalValues.length > 1 ? `<span class="medalpick">${icon('medal')}${stepperPlain(medalValues)}</span>` : '';
+  const medalPick = medalValues.length > 1 ? `<span class="medalpick">${icon('medal')}${stepperPlain(medalValues)}</span>${
+    lastRound && ui.medals < medalValues.at(-1) ? '<span class="muted">Unspent medals are lost</span>' : ''}` : '';
   const tools = [
     medalMoves.length ? `<button class="btn small ${ui.medal ? 'primary' : ''}" title="Spend a medal to move a noble" data-h="${on(() => { ui.medal = !ui.medal; ui.noble = null; drawRing(); })}">${icon('medal')} move</button>` : '',
     medalPick,
     skip.length ? `<button class="btn small ghost" data-h="${on(() => act('SkipEvent'))}">Skip</button>` : '',
   ].join('');
-  return `<div class="prod">${dice}<div class="pcards">${cards || ''}</div></div>${tools.trim() ? `<div class="st-foot">${tools}</div>` : ''}`;
+  return `<div class="prod">${dice}<div class="pcards">${cards || ''}</div></div>${tools.trim() ? `<div class="st-foot pinned">${tools}</div>` : ''}`;
 }
 function stepperPlain(values) {
   const i = values.indexOf(ui.medals);
