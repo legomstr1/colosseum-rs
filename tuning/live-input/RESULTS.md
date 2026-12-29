@@ -129,3 +129,28 @@ before all of these fixes (plus tuned-2).
 
 The limit costs about 5 points against bots, which accept lopsided deals, and
 nothing measurable at human-like tables.
+
+Then the overpay check got prices per token type, since a flat price treated a
+Musician like a Cage (`joker_worth` is gone). `coin_worth` prices a token at
+6 coins (a medal) times its scarcity, times up to `need_worth` 2.5 when it
+fills a gap in the player's event, more so later in the game. Stars won count
+too. An offer may ask for at most 3 coins above the difference.
+
+Coins that may be asked on top of a one-for-one swap, over 150 bot games
+(10th percentile, median, 90th; negative means the bot must add coins; stars
+left out):
+
+| Partner gives, for | Doesn't fill a gap | Fills a gap |
+|---|---|---|
+| Musician, for a Cage | -9, -3, 0 | 0, 1, 2 |
+| Cage, for a Musician | 2, 5, 7 | 8, 10, 14 |
+| Musician, for a Gladiator | -3, 3, 7 | 7, 9, 16 |
+| Priest, for a Scenery | 0, 4, 8 | 6, 10, 17 |
+
+| Variant (1000 games, same seeds) | Win %, frozen bot field | Win %, human-like field |
+|---|---|---|
+| flat prices | 25.2% | 42.5% |
+| prices by type | 26.0% | 39.9% |
+| no overpay check | 30.3% | 41.0% |
+
+The two price schemes are within noise of each other.
