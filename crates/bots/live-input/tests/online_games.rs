@@ -1,6 +1,6 @@
 //! Decisions the bot got wrong in its first online games against people.
 
-use impresario_bot_live_input::CoreAgent;
+use impresario_bot_live_input::{CoreAgent, Params};
 use impresario_engine::agent::Agent;
 use impresario_engine::{Action, Asset, Game, GameConfig, PlayerId};
 use std::sync::Arc;
@@ -11,6 +11,10 @@ const GAME_3: &str = include_str!("fixtures/online_game_3.json");
 
 /// What the bot does after the first `step` actions, when `seat` is to act.
 fn decide(save: &str, step: usize, seat: usize) -> Action {
+    decide_with(Params::default(), save, step, seat)
+}
+
+fn decide_with(params: Params, save: &str, step: usize, seat: usize) -> Action {
     #[derive(serde::Deserialize)]
     struct Save {
         seats: Vec<String>,
@@ -21,7 +25,7 @@ fn decide(save: &str, step: usize, seat: usize) -> Action {
     let config = Arc::new(GameConfig::embedded());
     let game = Game::replay(config, save.seats.len(), save.seed, &save.history[..step]).unwrap();
     assert_eq!(game.current_player(), Some(PlayerId(seat)));
-    CoreAgent::new(7).choose_action(&game, &game.legal_actions())
+    CoreAgent::with_params(7, params).choose_action(&game, &game.legal_actions())
 }
 
 /// Round 4: both bots had 10 coins, 3 medals and gaps in their final event
@@ -42,10 +46,22 @@ fn produces_its_second_starting_program() {
     assert!(matches!(action, Action::ProduceEvent { program: 5, .. }), "chose {action:?}");
 }
 
-/// A Lion for a Torch: the third Lion wins the bot the Lion star.
+/// A Lion for a Torch: the third Lion wins the bot the Lion star, so on its
+/// own gain it accepts. But it gains 2 points and the other player about 8,
+/// so it asks for more, in tokens.
 #[test]
-fn accepts_a_trade_that_wins_a_star() {
-    assert_eq!(decide(GAME_1, 187, 3), Action::AcceptTrade);
+fn asks_for_more_when_a_trade_helps_the_rival_far_more() {
+    let selfish = Params { rival_weight: 0.0, ..Params::default() };
+    assert_eq!(decide_with(selfish, GAME_1, 187, 3), Action::AcceptTrade);
+    let action = decide(GAME_1, 187, 3);
+    let Action::CounterTrade { terms } = &action else { panic!("chose {action:?}") };
+    assert!(terms.receive.count(Asset::Lion) == 1 && terms.receive.total() == 2, "chose {action:?}");
+}
+
+/// A Decoration for a Ship in the final round: worth about 5 to both sides.
+#[test]
+fn accepts_a_trade_that_is_good_for_both() {
+    assert_eq!(decide(GAME_3, 253, 1), Action::AcceptTrade);
 }
 
 /// Seat 2 holds the Comedian star with exactly 3 Comedians, so asking it for

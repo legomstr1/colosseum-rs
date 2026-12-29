@@ -182,6 +182,18 @@ impl<'p> Ctx<'p> {
     }
 
     fn target(&self, game: &Game, assets: &Assets) -> Option<u8> {
+        if last_round(game) && !matches!(game.phase(), Phase::Investing { .. }) {
+            // Nothing more can be bought: only what we can produce counts.
+            return game
+                .player(self.me)
+                .programs
+                .iter()
+                .filter_map(|q| game.config().event(q.id))
+                .filter(|d| fits(game, self.me, d))
+                .map(|d| (event_points(d, assets), d.id))
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, id)| id);
+        }
         if let Some(id) = self.owned {
             return Some(id);
         }
@@ -326,6 +338,23 @@ pub(crate) fn coin_value(ctx: &Ctx, game: &Game) -> f64 {
     }
 }
 
+/// What a trade is worth to `ctx.me`: the change in its hand, stars and coins
+/// if the `changed` players held those hands and it received `coins`.
+fn trade_gain(ctx: &Ctx, game: &Game, changed: &[(PlayerId, &Assets)], coins: i64) -> f64 {
+    let now = &game.player(ctx.me).assets;
+    let after = changed.iter().find(|c| c.0 == ctx.me).map_or(now, |c| c.1);
+    let stars = star_points(ctx, game, changed) - star_points(ctx, game, &[]);
+    plan_value(ctx, game, after) - plan_value(ctx, game, now)
+        + ctx.p.star_weight * stars
+        + coin_value(ctx, game) * coins as f64
+}
+
+/// Our gain less a share of what the trade gives the rival beyond a small
+/// free allowance, so that good trades for both stay good.
+fn net_gain(p: &Params, mine: f64, theirs: f64) -> f64 {
+    mine - p.rival_weight * (theirs - p.rival_free).max(0.0)
+}
+
 fn with(assets: &Assets, add: &[Asset], remove: &[Asset]) -> Option<Assets> {
     let mut out = assets.clone();
     for &a in remove {
@@ -352,11 +381,13 @@ pub struct Core {
     /// (round, turn, swap offers, money offers) this trading turn.
     offers_made: (u32, usize, usize, usize),
     se_ticket: bool,
-    /// Per player: money offers refused and accepted.
-    money_log: Vec<(u32, u32)>,
-    /// The offer we last made, with our coins and tokens before it, so the
+    /// Per player: the round of the last money offer, how many were refused
+    /// in it, and how many were ever accepted.
+    money_log: Vec<(u32, u32, u32)>,
+    /// The offer we last made (partner, whether it has money, round), with our
+    /// coins and tokens before it, so the
     /// next decision can tell whether it was accepted.
-    pending: Option<(PlayerId, bool, u32, Assets)>,
+    pending: Option<(PlayerId, bool, u32, u32, Assets)>,
     /// (round, player) whose offers we already countered.
     countered: HashSet<(u32, usize)>,
 }
@@ -635,22 +666,30 @@ impl Core {
     // ----------------------------------------------------------------- trade
 
     fn note_pending(&mut self, game: &Game, me: PlayerId) {
-        let Some((to, money, coins, assets)) = self.pending.take() else { return };
-        if !money {
+        let Some((to, money, round, coins, assets)) = self.pending.take() else { return };
+        // A counter-offer is haggling, not a refusal.
+        let countered = matches!(game.phase(), Phase::Trading { offer: Some(o), .. } if o.from == to)
+            && matches!(game.history().last(), Some(Action::CounterTrade { .. }));
+        if !money || countered {
             return;
         }
         if self.money_log.len() < game.num_players() {
-            self.money_log.resize(game.num_players(), (0, 0));
+            self.money_log.resize(game.num_players(), (0, 0, 0));
         }
         let pl = game.player(me);
         let changed = pl.coins != coins || pl.assets != assets;
         let e = &mut self.money_log[to.0];
-        if changed { e.1 += 1 } else { e.0 += 1 }
+        if e.0 != round {
+            (e.0, e.1) = (round, 0);
+        }
+        if changed { e.2 += 1 } else { e.1 += 1 }
     }
 
-    fn money_ok(&self, q: PlayerId) -> bool {
+    fn money_ok(&self, game: &Game, q: PlayerId) -> bool {
         match self.money_log.get(q.0) {
-            Some(&(refused, accepted)) => accepted > 0 || refused < self.p.money_refusals,
+            Some(&(round, refused, accepted)) => {
+                accepted > 0 || round != game.round() || refused < self.p.money_refusals
+            }
             None => true,
         }
     }
@@ -689,7 +728,7 @@ impl Core {
             let their_base = plan_value(&their_ctx, game, &q.assets);
             let their_cv = coin_value(&their_ctx, game);
             let stars_now = (star_points(&ctx, game, &[]), star_points(&their_ctx, game, &[]));
-            let money = p.money_trades && money_left && self.money_ok(q.id);
+            let money = p.money_trades && money_left && self.money_ok(game, q.id);
             let mut gets: Vec<Vec<Asset>> = vec![vec![]];
             gets.extend(q.assets.iter().filter(|(a, _)| a.is_tradeable()).map(|(a, _)| vec![a]));
             for get in &gets {
@@ -734,17 +773,8 @@ impl Core {
                             continue;
                         }
                         let my_gain = my_tok + my_cv * coins as f64;
-                        if my_gain < p.min_offer_gain {
-                            continue;
-                        }
                         let their_gain = their_tok - their_cv * coins as f64;
-                        if coins == 0 {
-                            // House rule for swaps: fair by scarcity, or good for them.
-                            let fair = give.iter().map(|a| w[a.index()]).sum::<f64>() - get.iter().map(|a| w[a.index()]).sum::<f64>();
-                            if their_gain < -1.0 && fair < 0.0 {
-                                continue;
-                            }
-                        } else if their_gain < p.partner_gain {
+                        if their_gain < p.partner_gain || net_gain(&p, my_gain, their_gain) < p.min_offer_gain {
                             continue;
                         }
                         let score = my_gain + 0.5 * their_gain.min(2.0);
@@ -770,7 +800,7 @@ impl Core {
         };
         let action = Action::ProposeTrade { to, terms };
         if game.is_legal(&action) {
-            self.pending = Some((to, coins != 0, pl.coins, pl.assets.clone()));
+            self.pending = Some((to, coins != 0, game.round(), pl.coins, pl.assets.clone()));
             action
         } else {
             Action::EndTrading
@@ -800,13 +830,14 @@ impl Core {
         }
         after.add_all(&t.give);
         let ctx = Ctx::new(&p, game, me);
-        let cv = coin_value(&ctx, game);
-        let coins = t.give_coins as f64 - t.receive_coins as f64;
+        let coins = t.give_coins as i64 - t.receive_coins as i64;
         let mut theirs = game.player(offer.from).assets.clone();
         theirs.remove_all(&t.give);
         theirs.add_all(&t.receive);
-        let stars = star_points(&ctx, game, &[(me, &after), (offer.from, &theirs)]) - star_points(&ctx, game, &[]);
-        let gain = plan_value(&ctx, game, &after) - plan_value(&ctx, game, mine) + cv * coins + p.star_weight * stars;
+        let hands = [(me, &after), (offer.from, &theirs)];
+        let their_ctx = Ctx::new(&p, game, offer.from);
+        let mine_gain = trade_gain(&ctx, game, &hands, coins);
+        let gain = net_gain(&p, mine_gain, trade_gain(&their_ctx, game, &hands, -coins));
         let w = ctx.w;
         let weigh = |s: &Assets| s.iter().map(|(a, n)| n as f64 * w[a.index()]).sum::<f64>();
         let fair = weigh(&t.give) - weigh(&t.receive);
@@ -819,37 +850,93 @@ impl Core {
         if gain >= need || fair_swap {
             return Action::AcceptTrade;
         }
-        // Close but not enough: ask the proposer to add coins, once per
-        // partner per round, when coins matter to us and they have them.
-        let short = need - gain;
         let key = (game.round(), offer.from.0);
-        if p.counter_offers && p.money_trades && cv > 0.05 && self.money_ok(offer.from) && !self.countered.contains(&key) {
-            let ask = (short / cv).ceil() as u32;
-            let max = p.price_ladder.iter().copied().max().unwrap_or(0);
-            let their = game.player(offer.from);
-            // My view: I give what they asked for and get what they offered.
-            let mut get_coins = t.give_coins as i64 - t.receive_coins as i64 + ask as i64;
-            if ask > 0 && ask <= max && get_coins <= their.coins as i64 {
-                let mut give_coins = 0i64;
-                if get_coins < 0 {
-                    give_coins = -get_coins;
-                    get_coins = 0;
-                }
-                let terms = TradeTerms {
-                    give: t.receive.clone(),
-                    give_coins: give_coins as u32,
-                    receive: t.give.clone(),
-                    receive_coins: get_coins as u32,
-                };
-                let counter = Action::CounterTrade { terms };
-                if game.is_legal(&counter) {
-                    self.countered.insert(key);
-                    self.pending = Some((offer.from, true, pl.coins, pl.assets.clone()));
-                    return counter;
-                }
+        if p.counter_offers
+            && !self.countered.contains(&key)
+            && let Some(terms) = self.counter(&ctx, &their_ctx, game, t, mine_gain)
+        {
+            let counter = Action::CounterTrade { terms };
+            if game.is_legal(&counter) {
+                self.countered.insert(key);
+                let money = matches!(&counter, Action::CounterTrade { terms } if terms.receive_coins + terms.give_coins > 0);
+                self.pending = Some((offer.from, money, game.round(), pl.coins, pl.assets.clone()));
+                return counter;
             }
         }
         Action::RejectTrade
+    }
+
+    /// The best answer to an offer we won't take as it stands: the same deal
+    /// for more coins, for one more or one different token of theirs, or with
+    /// one token fewer of ours. It must be good for both sides, and better for
+    /// us than what was `offered`, not just worse for them.
+    fn counter(&self, ctx: &Ctx, their_ctx: &Ctx, game: &Game, t: &TradeTerms, offered: f64) -> Option<TradeTerms> {
+        let p = ctx.p;
+        let (me, them) = (game.player(ctx.me), game.player(their_ctx.me));
+        // From our side: what we would get and what we would give.
+        let mut gets = vec![t.give.clone()];
+        for (a, _) in them.assets.iter().filter(|(a, _)| a.is_tradeable() && t.receive.count(*a) == 0) {
+            let mut more = t.give.clone();
+            more.add(a, 1);
+            gets.push(more.clone());
+            for (b, _) in t.give.iter().filter(|(b, _)| *b != a) {
+                let mut other = more.clone();
+                other.remove(b, 1);
+                gets.push(other);
+            }
+        }
+        let mut gives = vec![t.receive.clone()];
+        if t.receive.total() > 1 {
+            for (a, _) in t.receive.iter() {
+                let mut fewer = t.receive.clone();
+                fewer.remove(a, 1);
+                gives.push(fewer);
+            }
+        }
+        let coins = t.give_coins as i64 - t.receive_coins as i64;
+        let (cv, their_cv) = (coin_value(ctx, game), coin_value(their_ctx, game));
+        let max_ask = if p.money_trades && cv > 0.05 && self.money_ok(game, them.id) {
+            p.price_ladder.iter().copied().max().unwrap_or(0) as i64
+        } else {
+            0
+        };
+        let mut best: Option<(f64, TradeTerms)> = None;
+        for get in gets.iter().filter(|g| them.assets.contains_all(g)) {
+            for give in &gives {
+                let mut mine = me.assets.clone();
+                let mut theirs = them.assets.clone();
+                if !mine.remove_all(give) || !theirs.remove_all(get) {
+                    continue;
+                }
+                mine.add_all(get);
+                theirs.add_all(give);
+                let hands = [(me.id, &mine), (them.id, &theirs)];
+                let my_gain = trade_gain(ctx, game, &hands, coins);
+                let their_gain = trade_gain(their_ctx, game, &hands, -coins);
+                // The fewest extra coins that make it worth our while.
+                let ask = (0..=max_ask).find(|&ask| {
+                    let need = if coins + ask == 0 { p.accept_gain } else { p.accept_money_gain };
+                    net_gain(p, my_gain + cv * ask as f64, their_gain - their_cv * ask as f64) >= need
+                });
+                let Some(ask) = ask else { continue };
+                let theirs_after = their_gain - their_cv * ask as f64;
+                let ours = my_gain + cv * ask as f64;
+                if ours < offered + p.min_offer_gain || theirs_after < p.partner_gain || coins + ask > them.coins as i64 {
+                    continue;
+                }
+                let score = ours + 0.5 * theirs_after.min(2.0);
+                if best.as_ref().is_none_or(|b| score > b.0) {
+                    let terms = TradeTerms {
+                        give: give.clone(),
+                        give_coins: (-(coins + ask)).max(0) as u32,
+                        receive: get.clone(),
+                        receive_coins: (coins + ask).max(0) as u32,
+                    };
+                    best = Some((score, terms));
+                }
+            }
+        }
+        best.map(|(_, terms)| terms)
     }
 
     // --------------------------------------------------------------- produce
@@ -1009,4 +1096,99 @@ fn expansion(game: &Game, me: PlayerId, legal: &[Action]) -> Option<Action> {
             resting * 2 + noble_here
         })
         .map(|s| Action::ExpandArena { side: *s })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use impresario_engine::GameConfig;
+    use std::sync::Arc;
+
+    /// 4 points are worth taking even if a rival gets 6.
+    #[test]
+    fn a_rivals_gain_counts_but_does_not_have_to_be_smaller() {
+        let p = Params::default();
+        assert!(net_gain(&p, 4.0, 6.0) >= p.accept_gain.max(p.accept_money_gain));
+        assert!(net_gain(&p, 1.0, 8.0) < 0.0);
+    }
+
+    fn gain_for(p: &Params, game: &Game, who: PlayerId, from: PlayerId, to: PlayerId, t: &TradeTerms) -> f64 {
+        let (mut a, mut b) = (game.player(from).assets.clone(), game.player(to).assets.clone());
+        assert!(a.remove_all(&t.give) && b.remove_all(&t.receive));
+        a.add_all(&t.receive);
+        b.add_all(&t.give);
+        let coins = t.receive_coins as i64 - t.give_coins as i64;
+        let ctx = Ctx::new(p, game, who);
+        trade_gain(&ctx, game, &[(from, &a), (to, &b)], if who == from { coins } else { -coins })
+    }
+
+    /// Plays whole games: no offer or counter-offer is bad for the partner,
+    /// counters use tokens and happen in the final round too, and coin offers
+    /// resume the round after two refusals.
+    #[test]
+    fn offers_are_good_for_both_sides() {
+        let p = Params::default();
+        let config = Arc::new(GameConfig::embedded());
+        let (mut token_counters, mut final_counters) = (0, 0);
+        for seed in 0..12u64 {
+            let mut game = Game::new(config.clone(), 4, seed).unwrap();
+            let mut cores: Vec<Core> = (0..4).map(|i| Core::new(seed * 7 + i, p.clone())).collect();
+            while let Some(me) = game.current_player() {
+                let action = cores[me.0].choose(&game, &game.legal_actions());
+                let offer = match (&action, game.phase()) {
+                    (Action::ProposeTrade { to, terms }, _) => Some((*to, terms)),
+                    (Action::CounterTrade { terms }, Phase::Trading { offer: Some(o), .. }) => {
+                        let same_tokens = terms.give == o.terms.receive && terms.receive == o.terms.give;
+                        token_counters += !same_tokens as u32;
+                        final_counters += last_round(&game) as u32;
+                        Some((o.from, terms))
+                    }
+                    _ => None,
+                };
+                if let Some((to, terms)) = offer {
+                    let theirs = gain_for(&p, &game, to, me, to, terms);
+                    assert!(theirs > -1e-9, "seed {seed}: {terms:?} costs {to} {theirs}");
+                }
+                game.apply(action).unwrap();
+            }
+        }
+        assert!(token_counters > 0 && final_counters > 0);
+    }
+
+    #[test]
+    fn coin_offers_resume_the_next_round() {
+        let config = Arc::new(GameConfig::embedded());
+        let mut game = Game::new(config, 4, 1).unwrap();
+        let mut core = Core::new(1, Params::default());
+        let q = PlayerId(1);
+        core.money_log = vec![(0, 0, 0); 4];
+        core.money_log[1] = (game.round(), core.p.money_refusals, 0);
+        assert!(!core.money_ok(&game, q));
+        let round = game.round();
+        while game.round() == round {
+            let action = core.choose(&game, &game.legal_actions());
+            game.apply(action).unwrap();
+            core.money_log[1] = (round, core.p.money_refusals, 0);
+        }
+        assert!(core.money_ok(&game, q));
+    }
+
+    /// After the last chance to buy, a hand is valued for an event we own.
+    #[test]
+    fn final_trades_target_an_event_we_own() {
+        let p = Params::default();
+        let config = Arc::new(GameConfig::embedded());
+        let mut game = Game::new(config, 4, 3).unwrap();
+        // Players who never buy a program only own their starting ones.
+        while !(last_round(&game) && matches!(game.phase(), Phase::Trading { .. })) {
+            let legal = game.legal_actions();
+            let pass = [Action::EndInvesting, Action::PassInitiative, Action::PassBid, Action::EndTrading];
+            let action = pass.iter().find(|a| legal.contains(a)).unwrap_or(&legal[0]).clone();
+            game.apply(action).unwrap();
+        }
+        for q in game.players() {
+            let target = Ctx::new(&p, &game, q.id).target(&game, &q.assets).unwrap();
+            assert!(q.programs.iter().any(|r| r.id == target));
+        }
+    }
 }

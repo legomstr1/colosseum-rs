@@ -57,8 +57,12 @@ pub struct Params {
     pub offers_per_turn: usize,
     /// Least gain (hand value, coins included) an offer must bring us.
     pub min_offer_gain: f64,
-    /// Least gain we think the partner needs before accepting.
+    /// Least gain an offer or counter-offer must bring the partner.
     pub partner_gain: f64,
+    /// Share of the partner's gain above `rival_free` that is taken off ours:
+    /// helping a rival is a cost.
+    pub rival_weight: f64,
+    pub rival_free: f64,
     /// How much of a star award's points a trade that wins or loses it
     /// counts for, on both sides (it can still change hands later).
     pub star_weight: f64,
@@ -68,12 +72,12 @@ pub struct Params {
     pub money_trades: bool,
     /// Coin amounts tried in money offers.
     pub price_ladder: Vec<u32>,
-    /// Stop offering money deals to a player after this many refusals with
-    /// no acceptance.
+    /// Stop offering money deals to a player for the rest of the round after
+    /// this many refusals, unless they have ever accepted one.
     pub money_refusals: u32,
     /// Money offers per trading turn, on top of `offers_per_turn` swaps.
     pub money_offers_per_turn: usize,
-    /// Answer a near-miss offer by asking for more coins.
+    /// Answer an offer we won't take with a better one, in coins or tokens.
     pub counter_offers: bool,
     /// Value of a coin (in final-event points) when we are short of money
     /// for the plan: a medal is 3 points or 6 coins.
@@ -127,6 +131,8 @@ impl Default for Params {
             offers_per_turn: 6,
             min_offer_gain: 0.6,
             partner_gain: 0.0,
+            rival_weight: 0.5,
+            rival_free: 2.0,
             star_weight: 0.5,
             accept_gain: 1.0,
             money_trades: true,

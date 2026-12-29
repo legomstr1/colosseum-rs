@@ -86,3 +86,25 @@ Ship in round 5):
 
 Both within noise (standard error 1.2 and 1.4): this fixes a visible mistake,
 not strength.
+
+Then five more trade fixes:
+- `rival_weight` 0.5, `rival_free` 2: half of the partner's gain beyond 2
+  points comes off the bot's own. It still takes 4 points for their 6.
+- `partner_gain` 0 now holds for swaps too: no more "fair by scarcity" offers
+  that cost the partner points.
+- After the last chance to buy, hands are valued for an event the bot owns.
+- `money_refusals` counts per round, and a counter-offer isn't a refusal.
+- Counters may change tokens, and happen in the final round.
+
+1000 games per row, same seeds; standard error about 1.3 (bot field) and 1.5.
+
+| Variant | Win %, bot field | Win %, human-like field | Offers to others per game, human-like field |
+|---|---|---|---|
+| before | 18.7% | 28.7% | 13.7 |
+| all five | 28.0% | 41.0% | 9.8 |
+| `rival_weight=0.3` | 27.5% | 37.2% | 9.6 |
+| `rival_weight=0` | 23.6% | 32.2% | 9.3 |
+| `counter_offers=false` | 22.0% | 34.4% | 10.1 |
+
+The human-like players accept at rates set by hand, so trust the direction
+more than the size.
