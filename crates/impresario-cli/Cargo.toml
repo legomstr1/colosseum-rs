@@ -11,4 +11,5 @@ path = "src/main.rs"
 
 [dependencies]
 impresario-engine.workspace = true
+impresario-bot-live-input = { path = "../bots/live-input" }
 clap.workspace = true

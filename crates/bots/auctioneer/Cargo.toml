@@ -1,9 +1,0 @@
-[package]
-name = "impresario-bot-auctioneer"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-description = "Impresario bot: Auction valuation specialist"
-
-[dependencies]
-impresario-engine.workspace = true

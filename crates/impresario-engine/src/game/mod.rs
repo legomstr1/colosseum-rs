@@ -179,16 +179,7 @@ pub struct Game {
     /// Every action applied since setup. Replaying it from `seed` rebuilds
     /// this state exactly.
     history: Vec<Action>,
-    /// False in search copies ([`Game::determinized`]), which never replay
-    /// and are cloned often: their history keeps only the last action (bots
-    /// read it to see how their trade offer was answered).
-    #[serde(default = "yes")]
-    record_history: bool,
     rng: Rng,
-}
-
-fn yes() -> bool {
-    true
 }
 
 /// What `advance` should do next: the automatic steps between decisions.
@@ -291,7 +282,6 @@ impl Game {
             stars: r.stars.assets.iter().map(|a| (*a, None)).collect(),
             discarded: Assets::new(),
             history: Vec::new(),
-            record_history: true,
             rng,
             config: config.clone(),
         };
@@ -367,41 +357,6 @@ impl Game {
 
     pub fn bag(&self) -> &[Asset] {
         &self.bag
-    }
-
-    /// A copy for search: what no player can know (the order of the bag and
-    /// the green pool, and future dice) is redrawn from `seed`. To keep copies
-    /// cheap, the history is dropped and from then on keeps only the last
-    /// action. The result is a plausible world, not one reachable from
-    /// `self.seed`, so it can't be replayed.
-    pub fn determinized(&self, seed: u64) -> Game {
-        let mut g = self.clone_without_history();
-        g.rng = Rng::new(seed);
-        g.rng.shuffle(&mut g.bag);
-        g.rng.shuffle(&mut g.green_pool);
-        g
-    }
-
-    fn clone_without_history(&self) -> Game {
-        Game {
-            config: self.config.clone(),
-            seed: self.seed,
-            players: self.players.clone(),
-            round: self.round,
-            start_player: self.start_player,
-            phase: self.phase.clone(),
-            nobles: self.nobles.clone(),
-            markets: self.markets.clone(),
-            green_pool: self.green_pool.clone(),
-            bag: self.bag.clone(),
-            programs_for_sale: self.programs_for_sale.clone(),
-            supply: self.supply.clone(),
-            stars: self.stars.clone(),
-            discarded: self.discarded.clone(),
-            history: Vec::new(),
-            record_history: false,
-            rng: self.rng.clone(),
-        }
     }
 
     /// Program ids still for sale.
@@ -553,9 +508,6 @@ impl Game {
             });
         }
         let p = self.current_player().expect("checked above");
-        if !self.record_history {
-            self.history.clear();
-        }
         self.history.push(action.clone());
         let mut ev = Vec::new();
         match action {

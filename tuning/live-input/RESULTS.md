@@ -1,5 +1,9 @@
 # Live-input bot: sweep results (2026-11-21)
 
+Every other bot named here, and
+live-input's Monte Carlo search with its raw outputs, were removed on
+2026-12-29. They are in git history (last on commit 361cd63).
+
 Five-hour training window. Every number below is the share of games won by
 one live-input seat (unless noted), on the same seeds for every variant in a
 run. With n players, an average bot wins 1/n of games (25% at 4 players).
@@ -46,8 +50,8 @@ large handicap against anyone else, and people aren't house bots.
 ## Files
 
 - `descend.py`: coordinate-descent tuner (`descend.log` has every batch, `best.txt` the result).
-- `batch1-3.txt`, `search1-4.txt`, `vs_search.txt`: raw sweep outputs.
-- Harness: `cargo run --release -p impresario-bot-live-input --example sweep -- --games 2000 --field "house" --variants "house;core"` (options are listed at the top of `crates/bots/live-input/examples/sweep.rs`).
+- `batch1-3.txt`: raw sweep outputs.
+- Harness: `cargo run --release -p impresario-bot-live-input --example sweep -- --games 2000 --field "core" --variants "core;core{plan=TEPE}"` (options are listed at the top of `crates/bots/live-input/examples/sweep.rs`).
 
 ## Fixes from the first online games (2026-12-29)
 

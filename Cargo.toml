@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/impresario-engine", "crates/impresario-cli", "crates/impresario-session", "crates/impresario-web", "crates/impresario-wasm", "crates/impresario-worker", "crates/impresario-tournament", "crates/impresario-trainer", "crates/bots/*"]
+members = ["crates/impresario-engine", "crates/impresario-cli", "crates/impresario-session", "crates/impresario-web", "crates/impresario-wasm", "crates/impresario-worker", "crates/bots/*"]
 
 [workspace.package]
 version = "0.1.0"
