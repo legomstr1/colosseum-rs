@@ -274,7 +274,7 @@ function renderSetup() {
       ${CREDITS}`);
 }
 
-// Going first helps, so games seat everyone (bots too) at random unless this is off.
+// Some seats win more than others, so games seat everyone (bots too) at random unless this is off.
 const shuffleBox = (checked) => `<label class="check"><input type="checkbox" id="shuffle" ${checked ? 'checked' : ''}>Shuffle seats when the game starts</label>`;
 
 const nameField = () => `<label class="field">Your name<input class="input" id="pname" maxlength="24" placeholder="Name" value="${esc(savedName())}"></label>`;

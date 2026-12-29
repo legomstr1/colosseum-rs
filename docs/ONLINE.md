@@ -88,7 +88,7 @@ Play remotely with a few friends at `impresario.arc5.io`, on Cloudflare's free t
 - **Waiting room** (`Meta.lobby`): a new game has the fewest seats, all open, with the creator in the first. Nobody can move until the host starts.
   - The host is the connected player who has been seated longest, so hosting passes on if the creator leaves and comes back when they return.
   - The host adds and removes seats, and switches each between open and live-input. Seats with someone connected can't be changed.
-  - **Shuffle seats** (`Meta.shuffle`, on for new games, host's checkbox): the start puts everyone, bots included, in a random seat (`shuffle_seats`), because earlier seats win more. Claims, tokens and sockets move with their players, so the stored seats are the ones played.
+  - **Shuffle seats** (`Meta.shuffle`, on for new games, host's checkbox): the start puts everyone, bots included, in a random seat (`shuffle_seats`), because some seats win more than others. Claims, tokens and sockets move with their players, so the stored seats are the ones played.
   - At the start, `stand_in` is set for every open seat and every seat whose player isn't connected: a bot plays it until someone takes it or comes back. A seat nobody ever takes is archived as live-input.
   - Games stored before the waiting room existed have no `lobby` field and load as already started.
 - **Play again:** when a game ends, the first player to press it gets a new game in its waiting room, and hosts it. The waiting room has everyone in the seat they just had, bots included, and a seat nobody took stays a bot's. The shuffle setting carries over too, so by default the seats are shuffled again at the start.
