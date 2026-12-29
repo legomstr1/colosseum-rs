@@ -48,3 +48,109 @@ large handicap against anyone else, and people aren't house bots.
 - `descend.py`: coordinate-descent tuner (`descend.log` has every batch, `best.txt` the result).
 - `batch1-3.txt`, `search1-4.txt`, `vs_search.txt`: raw sweep outputs.
 - Harness: `cargo run --release -p impresario-bot-live-input --example sweep -- --games 2000 --field "house" --variants "house;core"` (options are listed at the top of `crates/bots/live-input/examples/sweep.rs`).
+
+## Fixes from the first online games (2026-12-29)
+
+Three additions, each from a mistake in games against people:
+- `star_weight` 0.5: trades count star awards won or lost, for both sides.
+- `medal_backed_gain` 3: in round 4 the bot may open a batch worth at least
+  this much when medals can cover the final event's money.
+- `fresh_program_weight` 2: producing a program for the first time counts
+  double its bonus, so the bot doesn't repeat one event all game.
+
+500 games per row, 4 players, same seeds. Opponents are the previous
+live-input and tuned-2; standard error is about 1.8 points.
+
+| Variant | Win % | Score |
+|---|---|---|
+| before | 15.6% | 80.0 |
+| stars only | 20.6% | 81.2 |
+| medal-backed markets only | 15.8% | 80.1 |
+| fresh programs only | 16.4% | 80.4 |
+| all three | 22.0% | 81.9 |
+
+Nearly all of the gain comes from stars. The other two fix visible mistakes
+and are within noise on their own.
+
+Then, from game 3 (a bot with a complete event took three spare Lions for a
+Ship in round 5):
+- `final_spare_weight` 0.05: spares count for almost nothing in the final
+  round's trading.
+- A swap that is only "fair by scarcity" must also gain the bot something, and
+  is refused in the final round.
+
+| Variant | Win %, bot field (n=1200) | Win %, human-like field (n=1000) |
+|---|---|---|
+| before | 20.6% | 28.9% |
+| after | 21.4% | 28.7% |
+
+Both within noise (standard error 1.2 and 1.4): this fixes a visible mistake,
+not strength.
+
+Then five more trade fixes:
+- `rival_weight` 0.5, `rival_free` 2: half of the partner's gain beyond 2
+  points comes off the bot's own. It still takes 4 points for their 6.
+- `partner_gain` 0 now holds for swaps too: no more "fair by scarcity" offers
+  that cost the partner points.
+- After the last chance to buy, hands are valued for an event the bot owns.
+- `money_refusals` counts per round, and a counter-offer isn't a refusal.
+- Counters may change tokens, and happen in the final round.
+
+1000 games per row, same seeds; standard error about 1.3 (bot field) and 1.5.
+
+| Variant | Win %, bot field | Win %, human-like field | Offers to others per game, human-like field |
+|---|---|---|---|
+| before | 18.7% | 28.7% | 13.7 |
+| all five | 28.0% | 41.0% | 9.8 |
+| `rival_weight=0.3` | 27.5% | 37.2% | 9.6 |
+| `rival_weight=0` | 23.6% | 32.2% | 9.3 |
+| `counter_offers=false` | 22.0% | 34.4% | 10.1 |
+
+The live-input seats in this bot field were already partly fixed (the harness
+used the working copy), so use the table below for before and after.
+
+The human-like players accept at rates set by hand, so trust the direction
+more than the size.
+
+Last, `max_overpay` 3 and `joker_worth` 3: no offer asks for a deal that looks
+clearly bad at face value, such as a token and 15 coins for one token. A token
+counts as its share of an unopposed market (8 coins / 3), a Joker as three.
+A swap can now ask for at most 2 coins on top.
+
+1000 games per row, same seeds, with the bot field frozen at the version from
+before all of these fixes (plus tuned-2).
+
+| Variant | Win %, bot field | Win %, human-like field |
+|---|---|---|
+| before all fixes | 17.2% | 25.0% |
+| everything but `max_overpay` | 30.3% | 41.0% |
+| `max_overpay=6` | 27.3% | 42.1% |
+| everything (`max_overpay=3`) | 25.2% | 42.5% |
+
+The limit costs about 5 points against bots, which accept lopsided deals, and
+nothing measurable at human-like tables.
+
+Then the overpay check got prices per token type, since a flat price treated a
+Musician like a Cage (`joker_worth` is gone). `coin_worth` prices a token at
+6 coins (a medal) times its scarcity, times up to `need_worth` 2.5 when it
+fills a gap in the player's event, more so later in the game. Stars won count
+too. An offer may ask for at most 3 coins above the difference.
+
+Coins that may be asked on top of a one-for-one swap, over 150 bot games
+(10th percentile, median, 90th; negative means the bot must add coins; stars
+left out):
+
+| Partner gives, for | Doesn't fill a gap | Fills a gap |
+|---|---|---|
+| Musician, for a Cage | -9, -3, 0 | 0, 1, 2 |
+| Cage, for a Musician | 2, 5, 7 | 8, 10, 14 |
+| Musician, for a Gladiator | -3, 3, 7 | 7, 9, 16 |
+| Priest, for a Scenery | 0, 4, 8 | 6, 10, 17 |
+
+| Variant (1000 games, same seeds) | Win %, frozen bot field | Win %, human-like field |
+|---|---|---|
+| flat prices | 25.2% | 42.5% |
+| prices by type | 26.0% | 39.9% |
+| no overpay check | 30.3% | 41.0% |
+
+The two price schemes are within noise of each other.

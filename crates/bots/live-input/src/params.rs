@@ -17,6 +17,8 @@ pub struct Params {
     pub side_weight: f64,
     /// Weight of each spare token (times its scarcity).
     pub spare_weight: f64,
+    /// The same during the final round's trading, when spares score nothing.
+    pub final_spare_weight: f64,
     /// Useful tokens a round we expect to gain from auctions and trades.
     pub fill_per_round: f64,
     /// Chance a top event survives when a rival who buys first wants it.
@@ -46,25 +48,42 @@ pub struct Params {
     /// Before the final round, bid up batches worth at least this much.
     pub big_batch_gain: f64,
     pub big_batch_premium: u32,
+    /// In the round before the final one, open a batch worth at least this
+    /// much even when it eats into the final event's money, if cashing
+    /// medals covers the shortfall (0 = never).
+    pub medal_backed_gain: f64,
 
     // ------------------------------------------------------------ trading
     pub offers_per_turn: usize,
     /// Least gain (hand value, coins included) an offer must bring us.
     pub min_offer_gain: f64,
-    /// Least gain we think the partner needs before accepting.
+    /// Least gain an offer or counter-offer must bring the partner.
     pub partner_gain: f64,
+    /// Most coins an offer may ask the partner to overpay, going by what each
+    /// token is worth to them (see `coin_worth`).
+    pub max_overpay: f64,
+    /// By the final round, a token that fills a gap in a player's event is
+    /// worth this many times its usual price.
+    pub need_worth: f64,
+    /// Share of the partner's gain above `rival_free` that is taken off ours:
+    /// helping a rival is a cost.
+    pub rival_weight: f64,
+    pub rival_free: f64,
+    /// How much of a star award's points a trade that wins or loses it
+    /// counts for, on both sides (it can still change hands later).
+    pub star_weight: f64,
     /// Accept offers worth at least this much to us.
     pub accept_gain: f64,
     /// Trade money as well as tokens.
     pub money_trades: bool,
     /// Coin amounts tried in money offers.
     pub price_ladder: Vec<u32>,
-    /// Stop offering money deals to a player after this many refusals with
-    /// no acceptance.
+    /// Stop offering money deals to a player for the rest of the round after
+    /// this many refusals, unless they have ever accepted one.
     pub money_refusals: u32,
     /// Money offers per trading turn, on top of `offers_per_turn` swaps.
     pub money_offers_per_turn: usize,
-    /// Answer a near-miss offer by asking for more coins.
+    /// Answer an offer we won't take with a better one, in coins or tokens.
     pub counter_offers: bool,
     /// Value of a coin (in final-event points) when we are short of money
     /// for the plan: a medal is 3 points or 6 coins.
@@ -87,6 +106,9 @@ pub struct Params {
     /// Dice: weight of a medal against one spectator now (100 = medals
     /// always first).
     pub dice_medal_weight: f64,
+    /// Before the final round, producing a program for the first time is
+    /// worth its lasting bonus times this many spectators now.
+    pub fresh_program_weight: f64,
 }
 
 impl Default for Params {
@@ -97,6 +119,7 @@ impl Default for Params {
             uncommitted_weight: 0.5,
             side_weight: 1.0,
             spare_weight: 0.5,
+            final_spare_weight: 0.05,
             fill_per_round: 0.4,
             rival_take: 0.4,
             plan: "LTEE".into(),
@@ -110,9 +133,15 @@ impl Default for Params {
             final_bid_mult: 3.0,
             big_batch_gain: 8.0,
             big_batch_premium: 2,
+            medal_backed_gain: 3.0,
             offers_per_turn: 6,
             min_offer_gain: 0.6,
             partner_gain: 0.0,
+            max_overpay: 3.0,
+            need_worth: 2.5,
+            rival_weight: 0.5,
+            rival_free: 2.0,
+            star_weight: 0.5,
             accept_gain: 1.0,
             money_trades: true,
             price_ladder: vec![2, 4, 6, 9, 12, 15],
@@ -127,6 +156,7 @@ impl Default for Params {
             coin_margin: 12.0,
             coin_final: 0.03,
             dice_medal_weight: 100.0,
+            fresh_program_weight: 2.0,
         }
     }
 }
