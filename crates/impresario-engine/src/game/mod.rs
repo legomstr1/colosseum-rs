@@ -756,11 +756,10 @@ impl Game {
             let leaders: Vec<usize> = (0..counts.len()).filter(|&i| counts[i] == max).collect();
             let leader = (max >= threshold && leaders.len() == 1).then(|| PlayerId(leaders[0]));
             let holder = self.stars.get(&asset).copied().flatten();
+            // A holder keeps the star while nobody has more. Once someone does,
+            // it goes to whoever has the most, or to nobody if they are tied.
             let new = match holder {
-                Some(h) if counts[h.0] >= threshold => match leader {
-                    Some(l) if counts[l.0] > counts[h.0] => Some(l),
-                    _ => Some(h),
-                },
+                Some(h) if counts[h.0] >= threshold && counts[h.0] == max => Some(h),
                 _ => leader,
             };
             if new != holder {
