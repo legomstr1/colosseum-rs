@@ -34,7 +34,7 @@ const NOBLES = {
 // Tokens that can't change hands in a trade.
 const UNTRADEABLE = new Set(['Emperor', 'SpecialEvent']);
 const SEAT_LABEL = {
-  human: 'Human', 'live-input': 'Live-input', 'tuned-2': 'Tuned-2', house: 'House', greedy: 'Greedy', random: 'Random',
+  human: 'Human', 'live-input': 'Live-input', house: 'House', greedy: 'Greedy', random: 'Random',
 };
 // Seat kinds this server offers (GET /api/seats); every kind until it answers.
 let seatKinds = Object.keys(SEAT_LABEL);

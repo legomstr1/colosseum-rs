@@ -6,7 +6,7 @@
 //!     --variants "house;core;core{plan=TEPE}"
 //!
 //! Agent specs: `house`, `greedy`, `random`, `core{k=v,...}` (live-input with
-//! param overrides; `li` is the same) and `t2{k=v,...}` (tuned-2). `--field` is
+//! param overrides; `li` is the same). `--field` is
 //! a list of specs separated by `|`; opponents are drawn from it per seat.
 
 use impresario_bot_live_input::{CoreAgent, Params};
@@ -32,10 +32,6 @@ fn make(spec: &str, seed: u64) -> Box<dyn Agent> {
         "core" | "li" => {
             let p = Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
             Box::new(CoreAgent::with_params(seed, p))
-        }
-        "t2" => {
-            let p = impresario_bot_tuned_2::Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
-            Box::new(impresario_bot_tuned_2::Tuned2Agent::with_params(seed, p))
         }
         _ => panic!("unknown agent {spec}"),
     }

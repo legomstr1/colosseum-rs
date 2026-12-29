@@ -1,6 +1,6 @@
 # Live-input bot: sweep results (2026-11-21)
 
-The bots named here other than house, tuned-2, greedy and random, and
+The bots named here other than house, greedy and random, and
 live-input's Monte Carlo search with its raw outputs, were removed on
 2026-12-29. They are in git history (last on commit 361cd63).
 

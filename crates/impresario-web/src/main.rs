@@ -46,7 +46,6 @@ struct Cli {
 const KINDS: &[SeatKind] = &[
     SeatKind::Human,
     SeatKind::LiveInput,
-    SeatKind::Tuned2,
     SeatKind::House,
     SeatKind::Greedy,
     SeatKind::Random,
@@ -58,7 +57,6 @@ fn make_bot(kind: SeatKind, bot_seed: u64) -> Option<Bot> {
         SeatKind::LiveInput => Some(Box::new(impresario_bot_live_input::LiveInputAgent::new(
             bot_seed,
         ))),
-        SeatKind::Tuned2 => Some(Box::new(impresario_bot_tuned_2::Tuned2Agent::new(bot_seed))),
         SeatKind::House => Some(Box::new(impresario_bot_house::HouseAgent::new(bot_seed))),
         SeatKind::Greedy => Some(Box::new(GreedyAgent::new(bot_seed))),
         SeatKind::Random => Some(Box::new(RandomAgent::new(bot_seed))),

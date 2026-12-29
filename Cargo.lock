@@ -559,17 +559,6 @@ name = "impresario-bot-live-input"
 version = "0.1.0"
 dependencies = [
  "impresario-bot-house",
- "impresario-bot-tuned-2",
- "impresario-engine",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "impresario-bot-tuned-2"
-version = "0.1.0"
-dependencies = [
- "impresario-bot-house",
  "impresario-engine",
  "serde",
  "serde_json",
@@ -621,7 +610,6 @@ dependencies = [
  "clap",
  "impresario-bot-house",
  "impresario-bot-live-input",
- "impresario-bot-tuned-2",
  "impresario-engine",
  "impresario-session",
  "tokio",

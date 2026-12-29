@@ -26,6 +26,7 @@ pub enum SeatKind {
     #[serde(
         rename = "live-input",
         alias = "tuned-1",
+        alias = "tuned-2",
         alias = "int-event",
         alias = "search",
         alias = "oracle",
@@ -38,8 +39,6 @@ pub enum SeatKind {
         alias = "rollout"
     )]
     LiveInput,
-    #[serde(rename = "tuned-2")]
-    Tuned2,
     House,
     Greedy,
     Random,
@@ -730,7 +729,7 @@ mod tests {
         let kinds = vec![SeatKind::Human, SeatKind::LiveInput];
         let mut api = Api::new(GameConfig::embedded(), kinds, bot, || 7);
         for retired in [
-            "tuned-1", "int-event", "search", "oracle", "maestro", "chameleon", "trader",
+            "tuned-1", "tuned-2", "int-event", "search", "oracle", "maestro", "chameleon", "trader",
             "planner", "auctioneer", "showman", "rollout",
         ] {
             let save = serde_json::json!({

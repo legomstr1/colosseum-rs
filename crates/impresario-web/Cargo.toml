@@ -16,5 +16,4 @@ clap.workspace = true
 axum = "0.8"
 impresario-bot-house = { path = "../bots/house" }
 impresario-bot-live-input = { path = "../bots/live-input" }
-impresario-bot-tuned-2 = { path = "../bots/tuned-2" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }

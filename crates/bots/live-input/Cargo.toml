@@ -12,4 +12,3 @@ serde_json.workspace = true
 
 [dev-dependencies]
 impresario-bot-house = { path = "../house" }
-impresario-bot-tuned-2 = { path = "../tuned-2" }
