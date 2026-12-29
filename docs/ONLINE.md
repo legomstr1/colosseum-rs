@@ -35,8 +35,7 @@ Play remotely with a few friends at `impresario.arc5.io`, on Cloudflare's free t
   - `new_game(seats, seed)`, `apply(action_json)`, `view(seat)`, `legal_actions()`, `describe_action()`, `bot_move(kind)`, `replay(seed, history)`.
   - Reuse the view-building code from `crates/impresario-web/src/main.rs` (`view_with`, `LegalAction`, `Frame`). Move it into a shared crate or module so the axum server and WebAssembly use the same code.
 - **`crates/impresario-worker`**: the Worker plus the `GameRoom` Durable Object, in Rust with `workers-rs` 0.9, linking the engine directly to check moves. Moves are stored one key per move (`h0000000`, ...). The game is rebuilt by replay after the object hibernates.
-- **Bots:** the engine has no OS dependencies (only serde and serde_yml), so it compiles to WebAssembly as is. `crates/bots/live-input/src/search.rs` can use threads.
-  - live-input's search is off by default (`budget: 0`, one thread), so it runs on WebAssembly unchanged.
+- **Bots:** the engine has no OS dependencies (only serde and serde_yml), so it compiles to WebAssembly as is.
   - Only live-input is built into WebAssembly.
 - **`static/app.js`**
   - Replace `fetch('/api/games/...')` calls with calls into the local WebAssembly engine plus a WebSocket.

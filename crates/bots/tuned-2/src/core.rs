@@ -1,4 +1,4 @@
-//! The tuned-2 heuristic (tuned-1 plus podium play): the live-input bot (house plan with tuned numbers
+//! The tuned-2 heuristic (an earlier live-input plus podium play): the live-input bot (house plan with tuned numbers
 //! and money trades) with trade offers a person might actually take:
 //!
 //! - An offer must leave the partner no worse off by our model of their

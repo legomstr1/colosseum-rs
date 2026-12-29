@@ -1,8 +1,8 @@
 //! `impresario-web`: serves the browser UI and its JSON API.
 //!
 //! The API lives in `impresario-session` so the WebAssembly build can serve
-//! the same requests inside the browser. This binary adds every bot, real
-//! threads for the search bots, and HTTP.
+//! the same requests inside the browser. This binary adds every bot and
+//! HTTP.
 
 use axum::Router;
 use axum::body::Bytes;
@@ -47,18 +47,7 @@ const KINDS: &[SeatKind] = &[
     SeatKind::Human,
     SeatKind::LiveInput,
     SeatKind::Tuned2,
-    SeatKind::Tuned1,
-    SeatKind::IntEvent,
-    SeatKind::Search,
     SeatKind::House,
-    SeatKind::Oracle,
-    SeatKind::Maestro,
-    SeatKind::Chameleon,
-    SeatKind::Trader,
-    SeatKind::Planner,
-    SeatKind::Auctioneer,
-    SeatKind::Showman,
-    SeatKind::Rollout,
     SeatKind::Greedy,
     SeatKind::Random,
 ];
@@ -66,51 +55,13 @@ const KINDS: &[SeatKind] = &[
 fn make_bot(kind: SeatKind, bot_seed: u64) -> Option<Bot> {
     match kind {
         SeatKind::Human => None,
-        SeatKind::Search => {
-            // Results don't depend on the thread count, only the speed.
-            let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-            let cfg = impresario_bot_search::Config {
-                threads,
-                ..Default::default()
-            };
-            Some(Box::new(impresario_bot_search::SearchAgent::with_config(
-                bot_seed, cfg,
-            )))
-        }
-        SeatKind::LiveInput => {
-            let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-            let cfg = impresario_bot_live_input::SearchConfig {
-                threads,
-                ..Default::default()
-            };
-            Some(Box::new(
-                impresario_bot_live_input::LiveInputAgent::with_config(
-                    bot_seed,
-                    Default::default(),
-                    cfg,
-                ),
-            ))
-        }
-        SeatKind::Tuned1 => Some(Box::new(impresario_bot_tuned_1::Tuned1Agent::new(bot_seed))),
-        SeatKind::Tuned2 => Some(Box::new(impresario_bot_tuned_2::Tuned2Agent::new(bot_seed))),
-        SeatKind::IntEvent => Some(Box::new(impresario_bot_int_event::IntEventAgent::new(
+        SeatKind::LiveInput => Some(Box::new(impresario_bot_live_input::LiveInputAgent::new(
             bot_seed,
         ))),
+        SeatKind::Tuned2 => Some(Box::new(impresario_bot_tuned_2::Tuned2Agent::new(bot_seed))),
         SeatKind::House => Some(Box::new(impresario_bot_house::HouseAgent::new(bot_seed))),
         SeatKind::Greedy => Some(Box::new(GreedyAgent::new(bot_seed))),
         SeatKind::Random => Some(Box::new(RandomAgent::new(bot_seed))),
-        SeatKind::Oracle => Some(Box::new(impresario_bot_oracle::OracleAgent::new(bot_seed))),
-        SeatKind::Maestro => Some(Box::new(impresario_bot_maestro::MaestroAgent::new(bot_seed))),
-        SeatKind::Chameleon => Some(Box::new(impresario_bot_chameleon::ChameleonAgent::new(
-            bot_seed,
-        ))),
-        SeatKind::Trader => Some(Box::new(impresario_bot_trader::TraderAgent::new(bot_seed))),
-        SeatKind::Planner => Some(Box::new(impresario_bot_planner::PlannerAgent::new(bot_seed))),
-        SeatKind::Auctioneer => Some(Box::new(impresario_bot_auctioneer::AuctioneerAgent::new(
-            bot_seed,
-        ))),
-        SeatKind::Showman => Some(Box::new(impresario_bot_showman::ShowmanAgent::new(bot_seed))),
-        SeatKind::Rollout => Some(Box::new(impresario_bot_rollout::RolloutAgent::new(bot_seed))),
     }
 }
 

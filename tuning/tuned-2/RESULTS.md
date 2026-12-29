@@ -1,5 +1,8 @@
 # Tuned-2 bot: results (2026-11-21)
 
+Tuned-1, int-event, oracle, maestro, chameleon and the holdout bots were
+removed on 2026-12-29. They are in git history (last on commit 361cd63).
+
 Tuned-2 is tuned-1 with two new params (`podium_weight`, `ticket_slack`) and a
 wider tuning run against a stronger field: house/oracle/maestro/chameleon plus
 tuned-1 and live-input, at 3–5 players. Trades stay mutually beneficial:

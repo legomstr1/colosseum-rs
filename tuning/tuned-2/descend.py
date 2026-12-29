@@ -1,5 +1,5 @@
 """Coordinate descent over tuned-2 params using the sweep harness, against a
-strong mixed field that includes tuned-1 and live-input, at 3-5 players.
+field of house and live-input, at 3-5 players.
 `partner_gain` (offers never leave the partner worse off) and
 `their_gain_weight` (partners' gain counts fully when ranking offers) are
 fixed, so trades stay mutually beneficial.
@@ -18,7 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 EXE = os.environ.get("SWEEP_EXE") or os.path.join(HERE, "..", "..", "target", "release", "examples", "sweep")
 MINUTES = float(sys.argv[1]) if len(sys.argv) > 1 else 50
 GAMES = int(sys.argv[2]) if len(sys.argv) > 2 else 3000
-FIELD = "house|oracle|maestro|chameleon|t1{}|li{}"
+FIELD = "house|core"
 MARGIN = 0.5
 GROUP = 3
 

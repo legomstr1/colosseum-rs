@@ -22,26 +22,27 @@ pub mod recover;
 #[serde(rename_all = "lowercase")]
 pub enum SeatKind {
     Human,
-    #[serde(rename = "live-input")]
+    /// Also stands in for retired bots, so games saved with one still load.
+    #[serde(
+        rename = "live-input",
+        alias = "tuned-1",
+        alias = "int-event",
+        alias = "search",
+        alias = "oracle",
+        alias = "maestro",
+        alias = "chameleon",
+        alias = "trader",
+        alias = "planner",
+        alias = "auctioneer",
+        alias = "showman",
+        alias = "rollout"
+    )]
     LiveInput,
-    #[serde(rename = "tuned-1")]
-    Tuned1,
     #[serde(rename = "tuned-2")]
     Tuned2,
-    #[serde(rename = "int-event")]
-    IntEvent,
-    Search,
     House,
     Greedy,
     Random,
-    Oracle,
-    Maestro,
-    Chameleon,
-    Trader,
-    Planner,
-    Auctioneer,
-    Showman,
-    Rollout,
 }
 
 pub type Bot = Box<dyn Agent + Send>;
@@ -710,6 +711,38 @@ impl Api {
 mod tests {
     use super::*;
     use impresario_engine::agent::{Agent, GreedyAgent};
+
+    /// A save naming a bot that has since been removed still loads, with
+    /// live-input in that seat and the position unchanged.
+    #[test]
+    fn saves_with_retired_bots_load() {
+        fn bot(_: SeatKind, seed: u64) -> Option<Bot> {
+            Some(Box::new(GreedyAgent::new(seed)))
+        }
+        let config = Arc::new(GameConfig::embedded());
+        let mut game = Game::new(config, 3, 7).unwrap();
+        let mut agents: Vec<GreedyAgent> = (1..4).map(GreedyAgent::new).collect();
+        while game.history().len() < 60 || game.current_player() != Some(PlayerId(0)) {
+            let p = game.current_player().unwrap();
+            let action = agents[p.0].choose_action(&game, &game.legal_actions());
+            game.apply(action).unwrap();
+        }
+        let kinds = vec![SeatKind::Human, SeatKind::LiveInput];
+        let mut api = Api::new(GameConfig::embedded(), kinds, bot, || 7);
+        for retired in [
+            "tuned-1", "int-event", "search", "oracle", "maestro", "chameleon", "trader",
+            "planner", "auctioneer", "showman", "rollout",
+        ] {
+            let save = serde_json::json!({
+                "seats": ["human", retired, "live-input"], "seed": 7, "history": game.history(),
+            });
+            let (status, body) = api.route("POST", "/api/games/load", &save.to_string());
+            assert_eq!(status, 200, "{retired}: {body}");
+            let v: Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(v["seats"][1], "live-input");
+            assert_eq!(v["history_len"], game.history().len());
+        }
+    }
 
     /// The view's token counts, the markets, the hands and the tokens out of
     /// the game add up to the whole set through a full game.

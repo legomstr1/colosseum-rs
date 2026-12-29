@@ -1,7 +1,7 @@
-//! Live-input plays only legal moves and finishes games, alone and with
-//! search, at every table size, and its money trades go through.
+//! Live-input plays only legal moves and finishes games at every table size,
+//! and its parameter overrides parse.
 
-use impresario_bot_live_input::{CoreAgent, LiveInputAgent, Params, SearchConfig};
+use impresario_bot_live_input::{CoreAgent, Params};
 use impresario_engine::agent::{Agent, play_out};
 use impresario_engine::{Game, GameConfig};
 use std::sync::Arc;
@@ -24,27 +24,6 @@ fn core_plays_legal_games() {
             play_out(&mut game, &mut agents);
             assert!(game.is_over());
         }
-    }
-}
-
-#[test]
-fn search_plays_legal_games() {
-    let config = Arc::new(GameConfig::embedded());
-    {
-        let n = 4;
-        let mut game = Game::new(config.clone(), n, 40 + n as u64).unwrap();
-        let mut agents: Vec<Box<dyn Agent>> = (0..n)
-            .map(|i| -> Box<dyn Agent> {
-                if i == 0 {
-                    let cfg = SearchConfig { budget: 4, ..Default::default() };
-                    Box::new(LiveInputAgent::with_config(1, Params::default(), cfg))
-                } else {
-                    Box::new(CoreAgent::new(i as u64))
-                }
-            })
-            .collect();
-        play_out(&mut game, &mut agents);
-        assert!(game.is_over());
     }
 }
 

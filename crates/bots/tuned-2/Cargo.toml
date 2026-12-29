@@ -3,7 +3,7 @@ name = "impresario-bot-tuned-2"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Impresario bot: tuned-1 with podium play and a wider tuning search"
+description = "Impresario bot: an earlier live-input with trade offers a person might accept"
 
 [dependencies]
 impresario-engine.workspace = true

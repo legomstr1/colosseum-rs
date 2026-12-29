@@ -3,23 +3,13 @@ name = "impresario-bot-live-input"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Impresario bot: the house plan, tuned by sweeps, plus money trades and Monte Carlo search"
+description = "Impresario bot: the house plan, tuned by sweeps, plus money trades"
 
 [dependencies]
 impresario-engine.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-impresario-bot-house = { path = "../house" }
-impresario-bot-oracle = { path = "../oracle" }
-impresario-bot-maestro = { path = "../maestro" }
-impresario-bot-chameleon = { path = "../chameleon" }
 
 [dev-dependencies]
-impresario-bot-search = { path = "../search" }
-impresario-bot-trader = { path = "../trader" }
-impresario-bot-planner = { path = "../planner" }
-impresario-bot-showman = { path = "../showman" }
-impresario-bot-auctioneer = { path = "../auctioneer" }
-impresario-bot-tuned-1 = { path = "../tuned-1" }
+impresario-bot-house = { path = "../house" }
 impresario-bot-tuned-2 = { path = "../tuned-2" }
-impresario-bot-int-event = { path = "../int-event" }

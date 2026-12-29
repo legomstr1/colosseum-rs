@@ -1,4 +1,4 @@
-//! Tuned-2: tuned-1 (considerate, mutually beneficial trade offers; see
+//! Tuned-2: a fork of an earlier live-input (considerate, mutually beneficial trade offers; see
 //! `core`). It has no search layer.
 
 mod core;

@@ -5,13 +5,12 @@
 //!     --games 4000 --sizes 4 --field house --seats 1 \
 //!     --variants "house;core;core{plan=TEPE}"
 //!
-//! Agent specs: `house`, `search`, `core{k=v,...}` (heuristic with param
-//! overrides), `t1{k=v,...}` (tuned-1), `t2{k=v,...}` (tuned-2), `ie{k=v,...}` (int-event), `li{k=v,...,s.budget=96,s.rollout=core}` (search over the
-//! heuristic). `--field` is a list of specs separated by `|`; opponents are
-//! drawn from it per seat.
+//! Agent specs: `house`, `greedy`, `random`, `core{k=v,...}` (live-input with
+//! param overrides; `li` is the same) and `t2{k=v,...}` (tuned-2). `--field` is
+//! a list of specs separated by `|`; opponents are drawn from it per seat.
 
-use impresario_bot_live_input::{CoreAgent, LiveInputAgent, Params, SearchConfig};
-use impresario_engine::agent::Agent;
+use impresario_bot_live_input::{CoreAgent, Params};
+use impresario_engine::agent::{Agent, GreedyAgent, RandomAgent};
 use impresario_engine::rng::Rng;
 use impresario_engine::{Game, GameConfig};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -26,47 +25,17 @@ fn split_spec(spec: &str) -> (&str, &str) {
 
 fn make(spec: &str, seed: u64) -> Box<dyn Agent> {
     let (kind, over) = split_spec(spec.trim());
-    let (s_over, p_over): (Vec<&str>, Vec<&str>) = over.split(',').filter(|s| !s.is_empty()).partition(|s| s.starts_with("s."));
-    let params = || Params::default().with_overrides(&p_over.join(",")).unwrap_or_else(|e| panic!("{spec}: {e}"));
     match kind {
         "house" => Box::new(impresario_bot_house::HouseAgent::new(seed)),
-        "search" => Box::new(impresario_bot_search::SearchAgent::new(seed)),
-        "oracle" => Box::new(impresario_bot_oracle::OracleAgent::new(seed)),
-        "maestro" => Box::new(impresario_bot_maestro::MaestroAgent::new(seed)),
-        "chameleon" => Box::new(impresario_bot_chameleon::ChameleonAgent::new(seed)),
-        "trader" => Box::new(impresario_bot_trader::TraderAgent::new(seed)),
-        "planner" => Box::new(impresario_bot_planner::PlannerAgent::new(seed)),
-        "showman" => Box::new(impresario_bot_showman::ShowmanAgent::new(seed)),
-        "auctioneer" => Box::new(impresario_bot_auctioneer::AuctioneerAgent::new(seed)),
-        "core" => Box::new(CoreAgent::with_params(seed, params())),
-        "t1" => {
-            let p = impresario_bot_tuned_1::Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
-            Box::new(impresario_bot_tuned_1::Tuned1Agent::with_params(seed, p))
+        "greedy" => Box::new(GreedyAgent::new(seed)),
+        "random" => Box::new(RandomAgent::new(seed)),
+        "core" | "li" => {
+            let p = Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
+            Box::new(CoreAgent::with_params(seed, p))
         }
         "t2" => {
             let p = impresario_bot_tuned_2::Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
             Box::new(impresario_bot_tuned_2::Tuned2Agent::with_params(seed, p))
-        }
-        "ie" => {
-            let p = impresario_bot_int_event::Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
-            Box::new(impresario_bot_int_event::IntEventAgent::with_params(seed, p))
-        }
-        "li" => {
-            let mut cfg = SearchConfig::default();
-            for kv in s_over {
-                let (k, v) = kv[2..].split_once('=').expect("s.key=value");
-                match k {
-                    "budget" => cfg.budget = v.parse().unwrap(),
-                    "rollout" => cfg.rollout = v.into(),
-                    "early_boost" => cfg.early_boost = v.parse().unwrap(),
-                    "max_candidates" => cfg.max_candidates = v.parse().unwrap(),
-                    "base_bonus" => cfg.base_bonus = v.parse().unwrap(),
-                    "margin_weight" => cfg.margin_weight = v.parse().unwrap(),
-                    "phases" => cfg.phases = v.into(),
-                    _ => panic!("unknown search key {k}"),
-                }
-            }
-            Box::new(LiveInputAgent::with_config(seed, params(), cfg))
         }
         _ => panic!("unknown agent {spec}"),
     }
