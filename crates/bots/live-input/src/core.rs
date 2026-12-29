@@ -543,10 +543,6 @@ impl Core {
         &self.p
     }
 
-    pub(crate) fn forget_pending(&mut self) {
-        self.pending = None;
-    }
-
     // ---------------------------------------------------------------- invest
 
     fn invest(&mut self, game: &Game, me: PlayerId, legal: &[Action], remaining: u32) -> Action {

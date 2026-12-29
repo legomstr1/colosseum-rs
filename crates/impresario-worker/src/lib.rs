@@ -19,7 +19,7 @@ use impresario_engine::{Action, Game, GameConfig};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
 use worker::wasm_bindgen::prelude::*;
@@ -67,6 +67,22 @@ struct Meta {
     /// are already being played.
     #[serde(default)]
     lobby: bool,
+}
+
+/// What a new game's object is set up with.
+#[derive(Serialize, Deserialize)]
+struct Init {
+    meta: Meta,
+    /// Seats kept for the players of the game before it.
+    claims: Vec<Option<Claim>>,
+}
+
+/// The next game this finished one's players go on to.
+#[derive(Clone, Serialize, Deserialize)]
+struct Again {
+    code: String,
+    /// Who asked for it.
+    name: String,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -121,6 +137,8 @@ enum ClientMsg {
     /// Waiting room, host only: begin play. A bot plays each open seat
     /// until someone takes it.
     Start {},
+    /// Finished games, players only: open a waiting room for the same group.
+    Again {},
 }
 
 #[derive(Serialize)]
@@ -132,6 +150,8 @@ enum ServerMsg<'a> {
         history: &'a [Action],
         names: Vec<String>,
         you: You,
+        /// Set once a finished game's players have a next one.
+        again: Option<&'a Again>,
     },
     /// The waiting room, on every change to it.
     Lobby {
@@ -152,6 +172,9 @@ enum ServerMsg<'a> {
         index: usize,
         action: &'a Action,
     },
+    /// The finished game's players have a next game. A seat's token from
+    /// this game holds the same seat there.
+    Again(&'a Again),
     Error {
         message: String,
     },
@@ -324,22 +347,9 @@ async fn games(mut req: Request, env: Env) -> Result<Response> {
         if let Err(e) = check_seats(&body.seats) {
             return json_error(400, &e);
         }
-        // 52 bits: seeds pass through JavaScript numbers (JSON, storage).
-        let seed = u64::from_str_radix(&random_hex()[..13], 16).unwrap_or(1);
         let code = game_code();
-        let meta = Meta {
-            seats: body.seats,
-            seed,
-            code: code.clone(),
-            started: now(),
-            lobby: true,
-        };
-        let mut init = RequestInit::new();
-        init.with_method(Method::Post)
-            .with_body(Some(serde_json::to_string(&meta)?.into()));
-        let inner = Request::new_with_init("https://room/init", &init)?;
-        let res = room(&env, &code)?.fetch_with_request(inner).await?;
-        if res.status_code() != 200 {
+        let claims = vec![None; body.seats.len()];
+        if create_room(&env, &code, body.seats, claims).await.is_err() {
             return json_error(500, "couldn't create the game");
         }
         return Response::from_json(&serde_json::json!({ "code": code }));
@@ -355,6 +365,35 @@ async fn games(mut req: Request, env: Env) -> Result<Response> {
 
 fn room(env: &Env, code: &str) -> Result<Stub> {
     env.durable_object("GAMES")?.id_from_name(code)?.get_stub()
+}
+
+/// Sets up the Durable Object of a new game, in its waiting room.
+async fn create_room(
+    env: &Env,
+    code: &str,
+    seats: Vec<String>,
+    claims: Vec<Option<Claim>>,
+) -> Result<()> {
+    let init = Init {
+        meta: Meta {
+            seats,
+            // 52 bits: seeds pass through JavaScript numbers (JSON, storage).
+            seed: u64::from_str_radix(&random_hex()[..13], 16).unwrap_or(1),
+            code: code.to_string(),
+            started: now(),
+            lobby: true,
+        },
+        claims,
+    };
+    let mut req = RequestInit::new();
+    req.with_method(Method::Post)
+        .with_body(Some(serde_json::to_string(&init)?.into()));
+    let req = Request::new_with_init("https://room/init", &req)?;
+    let res = room(env, code)?.fetch_with_request(req).await?;
+    if res.status_code() != 200 {
+        return Err(Error::RustError("the game's object refused".into()));
+    }
+    Ok(())
 }
 
 fn json_error(status: u16, message: &str) -> Result<Response> {
@@ -400,6 +439,8 @@ struct Loaded {
     stand_in: Vec<bool>,
     /// Finished and written to D1; storage is cleared. Everyone watches.
     archived: bool,
+    /// The next game, once someone has asked to play again.
+    again: Option<Again>,
 }
 
 /// One finished game as D1 returns it (lists are JSON text).
@@ -443,6 +484,43 @@ impl Loaded {
             .map(|(i, _)| i)
     }
 
+    /// The seat a browser's stored token holds.
+    fn held_seat(&self, token: Option<&str>) -> Option<usize> {
+        // Games archived before tokens were kept have empty ones.
+        let token = token.filter(|t| !t.is_empty())?;
+        self.claims
+            .iter()
+            .position(|c| c.as_ref().is_some_and(|c| c.token == token))
+    }
+
+    /// The seat kinds as played: a seat nobody ever took was a bot's.
+    fn played_seats(&self) -> Vec<String> {
+        self.meta
+            .seats
+            .iter()
+            .zip(&self.claims)
+            .map(|(k, c)| match c {
+                None if k == HUMAN => BOT_KINDS[0].to_string(),
+                _ => k.clone(),
+            })
+            .collect()
+    }
+
+    /// Seats for the same group's next game. Everyone keeps their seat and
+    /// token; `asker` counts as seated longest, which makes them the host.
+    fn next_claims(&self, asker: usize, now: f64) -> Vec<Option<Claim>> {
+        self.claims
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                c.clone().map(|c| Claim {
+                    since: if i == asker { now } else { now + 1.0 + i as f64 },
+                    ..c
+                })
+            })
+            .collect()
+    }
+
     /// Applies a host's change to the waiting room's seats.
     fn edit_seats(&mut self, edit: SeatEdit, connected: &[bool]) -> std::result::Result<(), String> {
         let n = self.meta.seats.len();
@@ -484,6 +562,8 @@ pub struct GameRoom {
     loaded: RefCell<Option<Loaded>>,
     /// How long the seat to act may sit empty before a bot plays it.
     stand_in_ms: i64,
+    /// Setting up the next game right now, so two askers don't get two.
+    making_again: Cell<bool>,
 }
 
 impl DurableObject for GameRoom {
@@ -498,6 +578,7 @@ impl DurableObject for GameRoom {
             env,
             loaded: RefCell::new(None),
             stand_in_ms: secs.max(1) * 1000,
+            making_again: Cell::new(false),
         }
     }
 
@@ -527,10 +608,9 @@ impl DurableObject for GameRoom {
             };
         }
         if req.path() == "/init" {
-            let meta: Meta = serde_json::from_str(&req.text().await?)?;
+            let Init { meta, claims } = serde_json::from_str(&req.text().await?)?;
             let storage = self.state.storage();
             if storage.get::<Meta>("meta").await?.is_none() {
-                let claims: Vec<Option<Claim>> = vec![None; meta.seats.len()];
                 storage.put("claims", &claims).await?;
                 storage.put("meta", &meta).await?;
             }
@@ -577,6 +657,7 @@ impl DurableObject for GameRoom {
                 self.edit_seats(&ws, SeatEdit::Remove(seat)).await
             }
             Ok(ClientMsg::Start {}) => self.start(&ws).await,
+            Ok(ClientMsg::Again {}) => self.again(&ws).await,
             Err(e) => send(&ws, &error(&format!("bad message: {e}"))),
         }
     }
@@ -706,12 +787,14 @@ impl GameRoom {
                 .map_err(|e| Error::RustError(format!("stored move is illegal: {}", e.reason)))?;
         }
         let over = game.is_over();
+        let again = storage.get("again").await?;
         self.install(Loaded {
             meta,
             game,
             claims,
             stand_in,
             archived: false,
+            again,
         });
         if over {
             // A finished game whose archive write failed earlier: retry.
@@ -752,16 +835,22 @@ impl GameRoom {
                 .map_err(|e| Error::RustError(format!("archived move is illegal: {}", e.reason)))?;
         }
         let n = seats.len();
-        let claims = names
-            .into_iter()
-            .map(|name| {
-                (!name.is_empty()).then(|| Claim {
-                    since: 0.0,
-                    name,
-                    token: String::new(),
+        let storage = self.state.storage();
+        // Kept so its players can go on to another game together. Games
+        // archived before that have only the names.
+        let claims = storage.get("claims").await?.unwrap_or_else(|| {
+            names
+                .into_iter()
+                .map(|name| {
+                    (!name.is_empty()).then(|| Claim {
+                        since: 0.0,
+                        name,
+                        token: String::new(),
+                    })
                 })
-            })
-            .collect();
+                .collect()
+        });
+        let again = storage.get("again").await?;
         self.install(Loaded {
             meta: Meta {
                 lobby: false,
@@ -774,12 +863,13 @@ impl GameRoom {
             claims,
             stand_in: vec![false; n],
             archived: true,
+            again,
         });
         Ok(true)
     }
 
     /// Writes a finished game to D1, then clears this object's storage but
-    /// for its code. If the write fails, storage stays and `load` retries.
+    /// for its code and who sat where. If the write fails, storage stays and `load` retries.
     async fn archive(&self) {
         if let Err(e) = self.try_archive().await {
             console_error!("archiving failed, will retry: {e}");
@@ -787,7 +877,7 @@ impl GameRoom {
     }
 
     async fn try_archive(&self) -> Result<()> {
-        let (values, code) = {
+        let (values, code, claims) = {
             let guard = self.loaded.borrow();
             let Some(l) = guard.as_ref() else {
                 return Ok(());
@@ -803,30 +893,19 @@ impl GameRoom {
             }
             let scores: Vec<u32> = l.game.players().iter().map(|p| p.best_score).collect();
             let ranking: Vec<usize> = l.game.ranking().iter().map(|p| p.0).collect();
-            // A seat nobody ever took was played by a bot.
-            let seats: Vec<&str> = l
-                .meta
-                .seats
-                .iter()
-                .zip(&l.claims)
-                .map(|(k, c)| match c {
-                    None if k == HUMAN => BOT_KINDS[0],
-                    _ => k.as_str(),
-                })
-                .collect();
             let values = vec![
                 JsValue::from_str(&code),
                 JsValue::from_f64(l.meta.started),
                 JsValue::from_f64(now()),
                 JsValue::from_f64(l.meta.seed as f64),
-                JsValue::from_str(&serde_json::to_string(&seats)?),
+                JsValue::from_str(&serde_json::to_string(&l.played_seats())?),
                 JsValue::from_str(&serde_json::to_string(&Self::names(l))?),
                 JsValue::from_str(&serde_json::to_string(&scores)?),
                 JsValue::from_str(&serde_json::to_string(&ranking)?),
                 JsValue::from_f64(l.game.history().len() as f64),
                 JsValue::from_str(&serde_json::to_string(l.game.history())?),
             ];
-            (values, code)
+            (values, code, l.claims.clone())
         };
         self.env
             .d1("DB")?
@@ -842,8 +921,16 @@ impl GameRoom {
         storage.delete_alarm().await?;
         storage.delete_all().await?;
         storage.put("archived", &code).await?;
-        if let Some(l) = self.loaded.borrow_mut().as_mut() {
-            l.archived = true;
+        storage.put("claims", &claims).await?;
+        let again = {
+            let mut guard = self.loaded.borrow_mut();
+            guard.as_mut().and_then(|l| {
+                l.archived = true;
+                l.again.clone()
+            })
+        };
+        if let Some(again) = again {
+            storage.put("again", &again).await?;
         }
         Ok(())
     }
@@ -882,21 +969,16 @@ impl GameRoom {
             let mut guard = self.loaded.borrow_mut();
             let l = guard.as_mut().expect("loaded");
             // A stored token gets its seat back.
-            let held = token.as_deref().and_then(|t| {
-                l.claims
-                    .iter()
-                    .position(|c| c.as_ref().is_some_and(|c| c.token == t))
-            });
-            let you = if l.archived {
-                // A finished, archived game: everyone watches.
-                You {
-                    seat: None,
-                    token: None,
-                }
-            } else if let Some(s) = held {
+            let you = if let Some(s) = l.held_seat(token.as_deref()) {
                 You {
                     seat: Some(s),
                     token: token.clone(),
+                }
+            } else if l.archived {
+                // A finished, archived game: everyone else watches.
+                You {
+                    seat: None,
+                    token: None,
                 }
             } else if let Some(s) = seat {
                 if s >= n || l.meta.seats[s] != HUMAN {
@@ -956,6 +1038,7 @@ impl GameRoom {
                     history: l.game.history(),
                     names: Self::names(l),
                     you,
+                    again: l.again.as_ref(),
                 },
             )?;
         }
@@ -1072,6 +1155,7 @@ impl GameRoom {
         let (meta, stand_in) = {
             let mut guard = self.loaded.borrow_mut();
             let l = guard.as_mut().expect("loaded");
+            let connected = self.connected(l.meta.seats.len(), None);
             // The seat count may have changed since the game was set up.
             l.game = new_game(&l.meta)?;
             l.meta.lobby = false;
@@ -1081,7 +1165,8 @@ impl GameRoom {
                 .seats
                 .iter()
                 .zip(&l.claims)
-                .map(|(k, c)| k == HUMAN && c.is_none())
+                .zip(&connected)
+                .map(|((k, c), here)| k == HUMAN && (c.is_none() || !here))
                 .collect();
             (l.meta.clone(), l.stand_in.clone())
         };
@@ -1100,6 +1185,7 @@ impl GameRoom {
                         history: l.game.history(),
                         names: Self::names(l),
                         you: l.you(a.seat),
+                        again: None,
                     };
                     let _ = send(&w, &hello);
                 }
@@ -1107,6 +1193,52 @@ impl GameRoom {
         }
         self.broadcast_seats(None)?;
         self.update_alarm(None).await
+    }
+
+    /// Opens a waiting room for the same group's next game and tells
+    /// everyone here. Later askers are sent to the same one.
+    async fn again(&self, ws: &WebSocket) -> Result<()> {
+        let Some(seat) = attachment(ws).seat else {
+            return send(ws, &error("only its players can start the next game"));
+        };
+        let (seats, claims, name) = {
+            let guard = self.loaded.borrow();
+            let l = guard.as_ref().expect("loaded");
+            if let Some(again) = &l.again {
+                return send(ws, &ServerMsg::Again(again));
+            }
+            if !l.game.is_over() {
+                return send(ws, &error("the game isn't over"));
+            }
+            let name = l.claims[seat].as_ref().map(|c| c.name.clone());
+            (
+                l.played_seats(),
+                l.next_claims(seat, now()),
+                name.unwrap_or_default(),
+            )
+        };
+        // Another player asked a moment ago: the broadcast below answers both.
+        if self.making_again.replace(true) {
+            return Ok(());
+        }
+        let again = Again {
+            code: game_code(),
+            name,
+        };
+        let made = create_room(&self.env, &again.code, seats, claims).await;
+        self.making_again.set(false);
+        if let Err(e) = made {
+            console_error!("couldn't set up the next game: {e}");
+            return send(ws, &error("couldn't set up the next game; try again"));
+        }
+        if let Some(l) = self.loaded.borrow_mut().as_mut() {
+            l.again = Some(again.clone());
+        }
+        self.state.storage().put("again", &again).await?;
+        for w in self.state.get_websockets() {
+            let _ = send(&w, &ServerMsg::Again(&again));
+        }
+        Ok(())
     }
 
     fn broadcast_lobby(&self, skip: Option<&WebSocket>) -> Result<()> {
@@ -1289,6 +1421,7 @@ mod tests {
             stand_in: vec![false; meta.seats.len()],
             meta,
             archived: false,
+            again: None,
         }
     }
 
@@ -1316,12 +1449,41 @@ mod tests {
         assert!(l.edit_seats(SeatEdit::Add, &here).is_err(), "5 is the most");
         assert!(l.edit_seats(SeatEdit::Remove(0), &here).is_err(), "Ann is there");
         assert!(l.edit_seats(SeatEdit::Set(9, HUMAN.into()), &here).is_err());
-        assert!(l.edit_seats(SeatEdit::Set(1, "house".into()), &here).is_err());
+        assert!(l.edit_seats(SeatEdit::Set(1, "nobody".into()), &here).is_err());
         l.edit_seats(SeatEdit::Set(3, BOT_KINDS[0].into()), &here).unwrap();
         l.edit_seats(SeatEdit::Remove(1), &here).unwrap();
         assert_eq!(l.meta.seats, [HUMAN, HUMAN, BOT_KINDS[0], HUMAN]);
         assert_eq!(l.claims[1].as_ref().unwrap().name, "Bo", "claims shift along");
         assert_eq!((l.claims.len(), l.stand_in.len()), (4, 4));
+    }
+
+    #[test]
+    fn next_game_keeps_the_group() {
+        let mut l = lobby(&[HUMAN, BOT_KINDS[0], HUMAN, HUMAN]);
+        l.claims = vec![claim("Ann", 1.0), None, claim("Bo", 2.0), None];
+        assert_eq!(
+            l.played_seats(),
+            [HUMAN, BOT_KINDS[0], HUMAN, BOT_KINDS[0]],
+            "a seat nobody took stays a bot's"
+        );
+        let mut next = lobby(&[HUMAN, BOT_KINDS[0], HUMAN, BOT_KINDS[0]]);
+        next.claims = l.next_claims(2, 50.0);
+        assert_eq!(next.held_seat(Some("Ann")), Some(0), "same token, same seat");
+        assert_eq!(next.held_seat(Some("Bo")), Some(2));
+        assert_eq!(next.host(&[true, false, true, false]), Some(2), "Bo asked");
+        assert_eq!(next.host(&[true, false, false, false]), Some(0));
+    }
+
+    #[test]
+    fn empty_tokens_hold_no_seat() {
+        let mut l = lobby(&[HUMAN, HUMAN, HUMAN]);
+        l.claims[1] = Some(Claim {
+            name: "Ann".into(),
+            token: String::new(),
+            since: 0.0,
+        });
+        assert_eq!(l.held_seat(Some("")), None);
+        assert_eq!(l.held_seat(None), None);
     }
 
     #[test]

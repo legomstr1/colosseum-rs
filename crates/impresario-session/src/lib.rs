@@ -10,7 +10,7 @@
 //! [`Api`] takes them as plain functions.
 
 use impresario_engine::agent::Agent;
-use impresario_engine::{Action, DieFace, Game, GameConfig, GameEvent, Phase, PlayerId};
+use impresario_engine::{Action, DieFace, Game, GameConfig, GameEvent, Phase, PlayerId, ScoreBreakdown};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -22,26 +22,26 @@ pub mod recover;
 #[serde(rename_all = "lowercase")]
 pub enum SeatKind {
     Human,
-    #[serde(rename = "live-input")]
+    /// Also stands in for retired bots, so games saved with one still load.
+    #[serde(
+        rename = "live-input",
+        alias = "tuned-1",
+        alias = "tuned-2",
+        alias = "int-event",
+        alias = "search",
+        alias = "oracle",
+        alias = "maestro",
+        alias = "chameleon",
+        alias = "trader",
+        alias = "planner",
+        alias = "auctioneer",
+        alias = "showman",
+        alias = "rollout",
+        alias = "house",
+        alias = "greedy",
+        alias = "random"
+    )]
     LiveInput,
-    #[serde(rename = "tuned-1")]
-    Tuned1,
-    #[serde(rename = "tuned-2")]
-    Tuned2,
-    #[serde(rename = "int-event")]
-    IntEvent,
-    Search,
-    House,
-    Greedy,
-    Random,
-    Oracle,
-    Maestro,
-    Chameleon,
-    Trader,
-    Planner,
-    Auctioneer,
-    Showman,
-    Rollout,
 }
 
 pub type Bot = Box<dyn Agent + Send>;
@@ -61,12 +61,25 @@ pub struct LogEntry {
     /// The dice of a roll, so the page can draw each player's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roll: Option<Roll>,
+    /// An event that beat its player's best, so the page can show where
+    /// each final score came from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub best: Option<BestEvent>,
 }
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Roll {
     pub player: PlayerId,
     pub dice: Vec<DieFace>,
+}
+
+/// A player's new best event. Their last one is their final score.
+#[derive(Clone, Debug, Serialize)]
+pub struct BestEvent {
+    pub player: PlayerId,
+    pub program: u8,
+    pub spectators: u32,
+    pub breakdown: ScoreBreakdown,
 }
 
 fn event_entry(n: usize, round: u32, e: &GameEvent) -> LogEntry {
@@ -77,12 +90,29 @@ fn event_entry(n: usize, round: u32, e: &GameEvent) -> LogEntry {
         }),
         _ => None,
     };
+    let best = match e {
+        GameEvent::EventProduced {
+            player,
+            program,
+            spectators,
+            breakdown,
+            new_best: true,
+            ..
+        } => Some(BestEvent {
+            player: *player,
+            program: *program,
+            spectators: *spectators,
+            breakdown: breakdown.clone(),
+        }),
+        _ => None,
+    };
     LogEntry {
         n,
         round,
         kind: event_kind(e),
         text: e.to_string(),
         roll,
+        best,
     }
 }
 
@@ -93,6 +123,7 @@ fn new_game_entry(seed: u64) -> LogEntry {
         kind: "round",
         text: format!("New game, seed {seed}"),
         roll: None,
+        best: None,
     }
 }
 
@@ -709,7 +740,40 @@ impl Api {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use impresario_engine::agent::{Agent, GreedyAgent};
+    use impresario_engine::agent::Agent;
+    use impresario_bot_live_input::LiveInputAgent;
+
+    /// A save naming a bot that has since been removed still loads, with
+    /// live-input in that seat and the position unchanged.
+    #[test]
+    fn saves_with_retired_bots_load() {
+        fn bot(_: SeatKind, seed: u64) -> Option<Bot> {
+            Some(Box::new(LiveInputAgent::new(seed)))
+        }
+        let config = Arc::new(GameConfig::embedded());
+        let mut game = Game::new(config, 3, 7).unwrap();
+        let mut agents: Vec<LiveInputAgent> = (1..4).map(LiveInputAgent::new).collect();
+        while game.history().len() < 60 || game.current_player() != Some(PlayerId(0)) {
+            let p = game.current_player().unwrap();
+            let action = agents[p.0].choose_action(&game, &game.legal_actions());
+            game.apply(action).unwrap();
+        }
+        let kinds = vec![SeatKind::Human, SeatKind::LiveInput];
+        let mut api = Api::new(GameConfig::embedded(), kinds, bot, || 7);
+        for retired in [
+            "tuned-1", "tuned-2", "int-event", "search", "oracle", "maestro", "chameleon", "trader",
+            "planner", "auctioneer", "showman", "rollout", "house", "greedy", "random",
+        ] {
+            let save = serde_json::json!({
+                "seats": ["human", retired, "live-input"], "seed": 7, "history": game.history(),
+            });
+            let (status, body) = api.route("POST", "/api/games/load", &save.to_string());
+            assert_eq!(status, 200, "{retired}: {body}");
+            let v: Value = serde_json::from_str(&body).unwrap();
+            assert_eq!(v["seats"][1], "live-input");
+            assert_eq!(v["history_len"], game.history().len());
+        }
+    }
 
     /// The view's token counts, the markets, the hands and the tokens out of
     /// the game add up to the whole set through a full game.
@@ -724,7 +788,7 @@ mod tests {
             log: Vec::new(),
             online: None,
         };
-        let mut agents: Vec<GreedyAgent> = (1..4).map(GreedyAgent::new).collect();
+        let mut agents: Vec<LiveInputAgent> = (1..4).map(LiveInputAgent::new).collect();
         while let Some(p) = s.game.current_player() {
             let view = serde_json::to_value(view_with("t", &s, None)).unwrap();
             let left = &view["bag_tokens"];
@@ -750,13 +814,13 @@ mod tests {
     #[test]
     fn log_carries_rolls() {
         fn bot(_: SeatKind, seed: u64) -> Option<Bot> {
-            Some(Box::new(impresario_engine::agent::RandomAgent::new(seed)))
+            Some(Box::new(LiveInputAgent::new(seed)))
         }
-        let mut api = Api::new(GameConfig::embedded(), vec![SeatKind::Random], bot, || 7);
+        let mut api = Api::new(GameConfig::embedded(), vec![SeatKind::LiveInput], bot, || 7);
         let (status, body) = api.route(
             "POST",
             "/api/games",
-            r#"{"seats":["random","random","random"]}"#,
+            r#"{"seats":["live-input","live-input","live-input"]}"#,
         );
         assert_eq!(status, 200, "{body}");
         let v: Value = serde_json::from_str(&body).unwrap();
@@ -770,5 +834,35 @@ mod tests {
         let path = format!("/api/games/{}/step?step=99999", v["id"].as_str().unwrap());
         let (_, body) = api.route("GET", &path, "");
         assert_eq!(rolls(&serde_json::from_str(&body).unwrap()), live);
+    }
+
+    /// Each player's last `best` entry adds up to their final score, live and
+    /// when stepping through, so the page can break the score down.
+    #[test]
+    fn log_carries_what_final_scores_are_made_of() {
+        fn bot(_: SeatKind, seed: u64) -> Option<Bot> {
+            Some(Box::new(LiveInputAgent::new(seed)))
+        }
+        let mut api = Api::new(GameConfig::embedded(), vec![SeatKind::LiveInput], bot, || 7);
+        let (status, body) = api.route(
+            "POST",
+            "/api/games",
+            r#"{"seats":["live-input","live-input","live-input"]}"#,
+        );
+        assert_eq!(status, 200, "{body}");
+        let live: Value = serde_json::from_str(&body).unwrap();
+        let path = format!("/api/games/{}/step?step=99999", live["id"].as_str().unwrap());
+        let (_, body) = api.route("GET", &path, "");
+        for v in [live, serde_json::from_str(&body).unwrap()] {
+            assert_eq!(v["game_over"], true);
+            for (i, p) in v["players"].as_array().unwrap().iter().enumerate() {
+                let log = v["log"].as_array().unwrap();
+                let last = log.iter().rfind(|e| e["best"]["player"] == i);
+                let best = &last.expect("every bot produces")["best"];
+                let b: ScoreBreakdown = serde_json::from_value(best["breakdown"].clone()).unwrap();
+                assert_eq!(best["spectators"], p["best_score"]);
+                assert_eq!(Value::from(b.total()), p["best_score"]);
+            }
+        }
     }
 }

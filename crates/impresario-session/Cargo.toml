@@ -9,3 +9,6 @@ description = "Game sessions and the JSON API behind the browser GUI, shared by 
 impresario-engine.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+impresario-bot-live-input = { path = "../bots/live-input" }

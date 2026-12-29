@@ -1,9 +1,0 @@
-[package]
-name = "impresario-bot-trader"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-description = "Impresario bot: Active trade negotiator"
-
-[dependencies]
-impresario-engine.workspace = true

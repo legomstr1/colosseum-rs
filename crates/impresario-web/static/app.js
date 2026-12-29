@@ -34,8 +34,7 @@ const NOBLES = {
 // Tokens that can't change hands in a trade.
 const UNTRADEABLE = new Set(['Emperor', 'SpecialEvent']);
 const SEAT_LABEL = {
-  human: 'Human', 'live-input': 'Live-input', 'tuned-2': 'Tuned-2', 'tuned-1': 'Tuned-1', 'int-event': 'Int-event', search: 'Search', house: 'House', oracle: 'Oracle', maestro: 'Maestro', chameleon: 'Chameleon', trader: 'Trader', planner: 'Planner',
-  auctioneer: 'Auctioneer', showman: 'Showman', rollout: 'Rollout (slow)', greedy: 'Greedy', random: 'Random',
+  human: 'Human', 'live-input': 'Live-input',
 };
 // Seat kinds this server offers (GET /api/seats); every kind until it answers.
 let seatKinds = Object.keys(SEAT_LABEL);
@@ -47,7 +46,7 @@ const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 
 let config = null;
 let view = null;
 let ui = freshUi();
-let setup = { seats: ['human', 'house', 'house'], seed: '', more: false };
+let setup = { seats: ['human', 'live-input', 'live-input'], seed: '', more: false };
 let handlers = [];
 let showPrograms = false;
 let showMarkets = false;
@@ -354,21 +353,24 @@ function renderLogin() {
 function savedName() {
   try { return localStorage.getItem('impresario.name') || ''; } catch { return ''; }
 }
+function saveName(name) {
+  try { localStorage.setItem('impresario.name', name); } catch { /* storage off */ }
+}
 // The name typed on this screen, remembered; asks for one if it's empty.
 function typedName() {
   const el = document.getElementById('pname');
   const name = el ? el.value.trim() : savedName();
   if (!name) { toast('Enter your name first'); el?.focus(); return null; }
-  try { localStorage.setItem('impresario.name', name); } catch { /* storage off */ }
+  saveName(name);
   return name;
 }
 
 function joinByCode() {
+  if (!typedName()) return;
   const el = document.getElementById('joincode');
   const code = el.value.trim().toUpperCase();
-  const name = document.getElementById('pname')?.value.trim();
-  if (name) try { localStorage.setItem('impresario.name', name); } catch { /* storage off */ }
   if (!/^[0-9A-Z]{6}$/.test(code)) { toast('A game code has 6 letters and digits'); el.focus(); return; }
+  try { sessionStorage.setItem('impresario.sit', code); } catch { /* storage off */ }
   location.href = `${location.pathname}?g=${code}`;
 }
 
@@ -440,7 +442,8 @@ function renderLobby(o) {
   }).join('');
   const open = o.seats.filter((k, i) => k === 'human' && !o.names[i]).length;
   const hostName = o.host !== null ? o.names[o.host] : '';
-  const note = hosting ? (open ? `${open === 1 ? 'A bot plays the open seat' : `Bots play the ${open} open seats`} until someone takes ${open === 1 ? 'it' : 'one'}.` : 'Every seat is filled.')
+  const away = o.seats.map((k, i) => (k === 'human' && o.names[i] && !o.connected[i] ? o.names[i] : '')).filter(Boolean);
+  const note = hosting ? (away.length ? `${esc(new Intl.ListFormat('en').format(away))} ${away.length === 1 ? "isn't" : "aren't"} here yet. If you start now, bots play the empty seats until someone takes them.` : open ? `${open === 1 ? 'A bot plays the open seat' : `Bots play the ${open} open seats`} until someone takes ${open === 1 ? 'it' : 'one'}.` : 'Every seat is filled.')
     : seated ? `Waiting for ${esc(hostName)} to start the game.`
       : open ? 'Pick an open seat to play.' : `Every seat is taken. ${hostName ? `Ask ${esc(hostName)} to add one, or stay` : 'Stay'} here to watch.`;
   return menuPage(`
@@ -448,7 +451,7 @@ function renderLobby(o) {
       <div class="card"><h3>Invite friends</h3>
         <div class="row"><input class="input" id="invite" readonly value="${esc(inviteLink())}" style="flex:1;min-width:0"><button class="btn" data-h="${on(copyInvite)}">Copy link</button></div>
         <div class="muted" style="margin-top:8px">Or give them the game code: <b>${esc(o.code)}</b></div></div>
-      ${seated ? '' : `<div class="card"><h3>Your name</h3><input class="input" id="pname" maxlength="24" placeholder="Name" value="${esc(savedName())}"></div>`}
+      <div class="card"><h3>Your name</h3><input class="input" id="pname" aria-label="Your name" maxlength="24" placeholder="Name" value="${esc(seated ? o.names[o.seat] : savedName())}"></div>
       <div class="card"><h3>Seats (${o.seats.length})</h3>
         <div style="display:flex;flex-direction:column;gap:10px">${rows}</div>
         ${hosting ? `<div class="btns" style="margin-top:12px;justify-content:flex-start"><button class="btn small" ${o.seats.length >= max ? `disabled title="${max} players at most"` : ''} data-h="${on(() => o.addSeat())}">Add seat</button></div>` : ''}</div>
@@ -878,7 +881,7 @@ function stageHtml() {
   const cur = view.current_player;
   const pc = pColor(cur ?? me());
   if (playback) return spectateStage();
-  if (view.game_over) return `<div class="stage idle">${gameOverInner()}</div>`;
+  if (view.game_over) return `<div class="stage idle over">${gameOverInner()}</div>`;
   // An offer between others, or yours waiting for its answer, looks like one to you, minus the buttons.
   if (phaseName(view.phase) === 'Trading' && phaseBody(view.phase).offer && !view.human_to_act) {
     return `<div class="stage trade" style="--pc:${pc}">${tradingStage(() => [])}</div>`;
@@ -966,7 +969,7 @@ function acquiringStage(take) {
     return `<div class="st-row">${view.markets.map((m, i) => marketTile(m, i, false)).join('')}</div>
       <div class="st-row"><span class="highbid" title="High bid">${icon('coins')}${auction.high_bid}</span><span class="who-chip" style="--pc:${pColor(auction.high_bidder)}">${esc(youOr(auction.high_bidder))}</span></div>
       <div class="st-row">${bidders}</div>
-      <div class="st-row">${amounts.length ? `${stepper('bid', amounts)}<button class="btn primary big" data-h="${on(() => act({ Bid: { amount: ui.bid.bid } }))}">Bid</button>` : ''}
+      <div class="st-row">${amounts.length ? `${stepper('bid', amounts)}<button class="btn primary big" data-h="${on(() => act({ Bid: { amount: ui.bid[bidKey('bid')] } }))}">Bid</button>` : ''}
         ${passBid.length ? `<button class="btn big" data-h="${on(() => act('PassBid'))}">Pass</button>` : ''}</div>`;
   }
   const openable = new Set(starts.map((l) => body(l.action).market));
@@ -974,12 +977,17 @@ function acquiringStage(take) {
   if (ui.market === null && openable.size) ui.market = [...openable][0];
   const opening = starts.filter((l) => body(l.action).market === ui.market).map((l) => body(l.action).bid).sort((a, b) => a - b);
   return `<div class="st-row">${view.markets.map((m, i) => marketTile(m, i, openable.has(i))).join('')}</div>
-    <div class="st-row">${opening.length ? `${stepper(`open${ui.market}`, opening)}<button class="btn primary big" data-h="${on(() => act({ StartAuction: { market: ui.market, bid: ui.bid[`open${ui.market}`] } }))}">Open auction</button>` : ''}
+    <div class="st-row">${opening.length ? `${stepper(`open${ui.market}`, opening)}<button class="btn primary big" data-h="${on(() => act({ StartAuction: { market: ui.market, bid: ui.bid[bidKey(`open${ui.market}`)] } }))}">Open auction</button>` : ''}
       ${passInit.length ? `<button class="btn big ghost" title="${esc(passInit[0].text)}" data-h="${on(() => act('PassInitiative'))}">Pass</button>` : ''}
       <span class="bag" title="Tokens left to draw">${view.bag_count}</span></div>`;
 }
+// Amounts are remembered per position, so the next auction starts at its
+// minimum. Online the old position is redrawn after your move and before it
+// comes back, which would otherwise carry that auction's amount over.
+const bidKey = (key) => `${key}@${view.history_len}`;
 // A coin stepper over a sorted list of allowed values.
-function stepper(key, values) {
+function stepper(name, values) {
+  const key = bidKey(name);
   if (!values.includes(ui.bid[key])) ui.bid[key] = values[0];
   const i = values.indexOf(ui.bid[key]);
   const dec = on(() => { ui.bid[key] = values[Math.max(0, i - 1)]; drawRing(); });
@@ -1187,10 +1195,61 @@ function closingStage(take) {
     ${requests.length ? `<div class="st-row"><span class="who-chip" style="--pc:${pColor(ph.podium_winner)}">${esc(pName(ph.podium_winner))}</span><span class="muted">gives you one</span>${pick(requests)}</div>` : ''}`;
 }
 
+// The final ranking as a table of where the points came from. A final score
+// is one event, the player's best, so its sources add up to the total. The
+// stage is wide and short, so there each player is a row; on a phone each is
+// a column.
+const SCORE_PARTS = [
+  ['base', 'Program', 'The program itself, less for missing tokens'],
+  ['previous_programs', 'Earlier programs', 'Other programs produced before it'],
+  ['season_tickets', 'Season tickets', ''],
+  ['stars', 'Star awards', 'Stars held for tokens the event used'],
+  ['nobles', 'Nobles', 'Nobles in the arena'],
+  ['podiums', 'Podiums', ''],
+  ['medals', 'Medals', 'Medals spent on the event'],
+];
+// What to do after a game. Online, the first player to press Play again opens
+// a waiting room with everyone's seat kept; the others then join it.
+function againButtons() {
+  const small = (label, fn, cls = '') => `<button class="btn small ${cls}" data-h="${on(fn)}">${label}</button>`;
+  if (view.replay) return '';
+  if (!view.online) return small('Play again', playAgainLocal, 'primary') + small('New game', newGame);
+  const o = window.impresarioOnline;
+  const next = o.again ? small(o.seat === null ? 'Watch next game' : `Join ${esc(o.again.name || 'the')}${o.again.name ? "'s" : ''} next game`, () => o.playAgain(), 'primary')
+    : o.seat !== null ? small('Play again', () => o.playAgain(), 'primary') : '';
+  return next + small('Leave', newGame);
+}
+// The same seats again, with a new seed.
+function playAgainLocal() {
+  setup.seats = [...view.seats];
+  setup.seed = '';
+  startGame();
+}
 function gameOverInner() {
-  const rows = view.ranking.map((i, k) => `<div class="rank"><b>${k + 1}.</b><span class="dot" style="--pc:${pColor(i)}"></span>${esc(youOr(i))}
-    <span class="muted">${seatLabel(i)}</span><span class="score">${icon('spectators')}${view.players[i].best_score}</span></div>`).join('');
-  return `<div class="card" style="min-width:300px"><h3>Final ranking</h3>${rows}<div class="btns" style="margin-top:12px"><button class="btn primary" data-h="${on(newGame)}">New game</button></div></div>`;
+  const wide = window.innerWidth >= 900; // as in drawRing
+  const across = wide ? 'col' : 'row'; // what a source of points heads
+  const nil = '<td class="nil">–</td>';
+  const again = `<div class="again">${againButtons()}</div>`;
+  const heads = [
+    `<td>${wide ? again : ''}</td>`,
+    `<th scope="${across}">Best event</th>`,
+    ...SCORE_PARTS.map(([, label, tip]) => `<th scope="${across}" title="${tip}">${label}</th>`),
+    `<th scope="${across}" class="ftotal">Total</th>`,
+  ];
+  const lines = view.ranking.map((i) => {
+    const entry = view.log.findLast((e) => e.best && e.best.player === i);
+    const b = entry ? entry.best.breakdown : {};
+    const ev = entry && event(entry.best.program);
+    return [
+      `<th scope="${wide ? 'row' : 'col'}" class="fwho" style="--pc:${pColor(i)}" title="${esc(youOr(i))} (${seatLabel(i)})"><span class="fname">${esc(youOr(i))}</span></th>`,
+      ev ? `<td class="fev" title="${esc(ev.name)}, round ${entry.round}"><span class="pno xs">${ev.id}</span><span class="evname">${esc(ev.name)}</span></td>` : nil,
+      ...SCORE_PARTS.map(([key]) => (b[key] ? `<td>${b[key]}${key === 'base' && b.missing_assets ? ` <small>${b.missing_assets} missing</small>` : ''}</td>` : nil)),
+      `<td class="ftotal">${view.players[i].best_score}</td>`,
+    ];
+  });
+  const grid = [heads, ...lines];
+  const rows = wide ? grid : heads.map((_, r) => grid.map((line) => line[r]));
+  return `<table class="final ${wide ? 'wide' : ''}">${rows.map((r) => `<tr>${r.join('')}</tr>`).join('')}</table>${wide ? '' : again}`;
 }
 
 // ---------- bench ----------
@@ -1698,12 +1757,20 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('input', (e) => {
   if (e.target.id === 'seed') { setup.seed = e.target.value; return; }
+  if (e.target.id === 'pname') { if (e.target.value.trim()) saveName(e.target.value.trim()); return; }
   if (e.target.id === 'replay-range') document.getElementById('replay-label').textContent = `Move ${e.target.value} / ${view.replay.total}`;
 });
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'replay-range') { gotoStep(Number(e.target.value)); return; }
   if (e.target.id === 'speed') { setSpeed(e.target.value); return; }
+  if (e.target.id === 'pname') {
+    // Already sitting in a waiting room: rename the seat.
+    const o = window.impresarioOnline;
+    const name = e.target.value.trim();
+    if (o && o.state === 'lobby' && o.seat !== null && name) o.join(o.seat, name);
+    return;
+  }
   if (e.target.id === 'loadfile') { if (e.target.files[0]) loadSaveFile(e.target.files[0]); return; }
   const el = e.target.closest('select.seat-kind');
   if (!el) return;
