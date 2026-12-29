@@ -1116,13 +1116,16 @@ impl Core {
         let pl = game.player(me);
         let medals = if final_round { pl.medals } else { 0 };
         let bonus = self.p.fresh_program_weight * game.rules().scoring.previous_program_bonus as f64;
+        let after = (!final_round && self.p.show_token_weight + self.p.show_place_weight > 0.0).then(|| AfterShow::new(&self.p, game, me));
         legal
             .iter()
             .filter_map(|a| match a {
                 Action::ProduceEvent { program, medals: m } if *m == medals => {
                     let pv = game.event_preview(me, *program, *m)?;
                     let fresh = pl.programs.iter().any(|q| q.id == *program && !q.produced);
-                    let v = pv.breakdown.total() as f64 + if fresh && !final_round { bonus } else { 0.0 };
+                    let v = pv.breakdown.total() as f64
+                        + if fresh && !final_round { bonus } else { 0.0 }
+                        + after.as_ref().map_or(0.0, |s| s.value(pv.breakdown.total(), &pv.used));
                     Some((v, a.clone()))
                 }
                 _ => None,
@@ -1137,7 +1140,7 @@ impl Core {
         let p = self.p.clone();
         let ctx = Ctx::new(&p, game, me);
         let mine = &game.player(me).assets;
-        let value = |s: &Assets| plan_value(&ctx, game, s) + star_weight(&p, game) * star_points(&ctx, game, &[(me, s)]);
+        let value = |s: &Assets| hand_value(&ctx, game, &[(me, s)]);
         let scored = legal.iter().filter_map(|a| match a {
             Action::DiscardAsset { asset } => with(mine, &[], &[*asset]).map(|s| (value(&s), a)),
             Action::RequestAsset { asset } => with(mine, &[*asset], &[]).map(|s| (value(&s), a)),
@@ -1174,6 +1177,98 @@ impl Core {
             Phase::GameOver => legal[0].clone(),
         };
         if legal.contains(&a) || game.is_legal(&a) { a } else { legal[legal.len() - 1].clone() }
+    }
+}
+
+/// What `ctx.me`'s hand is worth, star awards included, if the `changed`
+/// players held those hands.
+fn hand_value(ctx: &Ctx, game: &Game, changed: &[(PlayerId, &Assets)]) -> f64 {
+    let hand = changed.iter().find(|c| c.0 == ctx.me).map_or(&game.player(ctx.me).assets, |c| c.1);
+    plan_value(ctx, game, hand) + star_weight(ctx.p, game) * star_points(ctx, game, changed)
+}
+
+/// What a show leads to at the closing: the token we discard afterwards has to
+/// be one it used, the leader gets a podium, and last place takes a token from
+/// the leader. Places go by each player's best show so far.
+struct AfterShow<'a> {
+    game: &'a Game,
+    me: PlayerId,
+    /// How each player values tokens, by seat.
+    ctxs: Vec<Ctx<'a>>,
+    /// Each player's best show and coins, by seat, as we expect them at the
+    /// closing. Players still to produce are taken to put on their best show.
+    places: Vec<(u32, u32)>,
+}
+
+impl<'a> AfterShow<'a> {
+    fn new(p: &'a Params, game: &'a Game, me: PlayerId) -> Self {
+        let places = game
+            .players()
+            .iter()
+            .map(|q| {
+                let done = q.last_event.as_ref().is_some_and(|e| e.round == game.round());
+                let coming = if done || q.id == me {
+                    0
+                } else {
+                    q.programs
+                        .iter()
+                        .filter_map(|r| game.event_preview(q.id, r.id, 0))
+                        .map(|pv| pv.breakdown.total())
+                        .max()
+                        .unwrap_or(0)
+                };
+                (q.best_score.max(coming), q.coins + coming)
+            })
+            .collect();
+        let ctxs = game.players().iter().map(|q| Ctx::new(p, game, q.id)).collect();
+        AfterShow { game, me, ctxs, places }
+    }
+
+    /// The token `taker` would ask `donor` for, and the hands that leaves them.
+    fn taken(&self, taker: (PlayerId, &Assets), donor: (PlayerId, &Assets)) -> Option<(Assets, Assets)> {
+        let ctx = &self.ctxs[taker.0.0];
+        Asset::ALL
+            .into_iter()
+            .filter(|a| a.is_standard())
+            .filter_map(|a| Some((with(taker.1, &[a], &[])?, with(donor.1, &[], &[a])?)))
+            .map(|(t, d)| (hand_value(ctx, self.game, &[(taker.0, &t), (donor.0, &d)]), t, d))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, t, d)| (t, d))
+    }
+
+    /// The worth, in spectators, of a show with this many spectators that uses
+    /// the `used` tokens.
+    fn value(&self, spectators: u32, used: &Assets) -> f64 {
+        let (game, me) = (self.game, self.me);
+        let ctx = &self.ctxs[me.0];
+        let mine = &game.player(me).assets;
+        let (discard, hand) = used
+            .iter()
+            .filter_map(|(a, _)| with(mine, &[], &[a]))
+            .map(|h| (hand_value(ctx, game, &[(me, &h)]), h))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .unwrap_or_else(|| (hand_value(ctx, game, &[]), mine.clone()));
+        let kept = discard - hand_value(ctx, game, &[]);
+
+        let mut places = self.places.clone();
+        places[me.0].0 = places[me.0].0.max(spectators);
+        places[me.0].1 += spectators;
+        let mut place = 0.0;
+        if game.supply().podiums > 0 {
+            let seats = || (0..places.len()).map(PlayerId);
+            let leader = seats().max_by_key(|q| places[q.0]).expect("players");
+            let last = seats().min_by_key(|q| places[q.0]).expect("players");
+            if leader == me {
+                place += game.rules().scoring.podium_bonus as f64;
+            }
+            if leader != last && (leader == me || last == me) {
+                let hand_of = |q: PlayerId| if q == me { &hand } else { &game.player(q).assets };
+                if let Some((t, d)) = self.taken((last, hand_of(last)), (leader, hand_of(leader))) {
+                    place += hand_value(ctx, game, &[(last, &t), (leader, &d)]) - discard;
+                }
+            }
+        }
+        ctx.p.show_token_weight * kept + ctx.p.show_place_weight * place
     }
 }
 
@@ -1542,6 +1637,25 @@ mod tests {
     /// complete event, another 3 medals and one token short of its own.
     fn cdaqv0(moves: usize) -> Game {
         saved(include_str!("../testdata/cdaqv0.json"), moves)
+    }
+
+    /// Round 4: Amphitryon would have drawn 24 spectators and Cavalry of
+    /// Spartacus 15, but Cavalry leaves the player with better tokens after
+    /// the closing. Connor chose it, and so should the bot.
+    #[test]
+    fn a_smaller_show_that_leaves_better_tokens_wins() {
+        let game = aejpnm(185);
+        assert!(matches!(choice(&game), Action::ProduceEvent { program: 10, .. }));
+        let p = Params { show_token_weight: 0.0, show_place_weight: 0.0, ..Params::default() };
+        let by_spectators = Core::new(1, p).choose(&game, &game.legal_actions());
+        assert!(matches!(by_spectators, Action::ProduceEvent { program: 2, .. }));
+    }
+
+    /// Round 4: two shows draw 25 spectators, and the bot picks the one that
+    /// uses the token it can best do without.
+    #[test]
+    fn equal_shows_are_settled_by_the_tokens_they_leave() {
+        assert!(matches!(choice(&cdaqv0(285)), Action::ProduceEvent { program: 4, .. }));
     }
 
     fn choice(game: &Game) -> Action {
