@@ -965,7 +965,7 @@ function acquiringStage(take) {
     return `<div class="st-row">${view.markets.map((m, i) => marketTile(m, i, false)).join('')}</div>
       <div class="st-row"><span class="highbid" title="High bid">${icon('coins')}${auction.high_bid}</span><span class="who-chip" style="--pc:${pColor(auction.high_bidder)}">${esc(youOr(auction.high_bidder))}</span></div>
       <div class="st-row">${bidders}</div>
-      <div class="st-row">${amounts.length ? `${stepper('bid', amounts)}<button class="btn primary big" data-h="${on(() => act({ Bid: { amount: ui.bid.bid } }))}">Bid</button>` : ''}
+      <div class="st-row">${amounts.length ? `${stepper('bid', amounts)}<button class="btn primary big" data-h="${on(() => act({ Bid: { amount: ui.bid[bidKey('bid')] } }))}">Bid</button>` : ''}
         ${passBid.length ? `<button class="btn big" data-h="${on(() => act('PassBid'))}">Pass</button>` : ''}</div>`;
   }
   const openable = new Set(starts.map((l) => body(l.action).market));
@@ -973,12 +973,17 @@ function acquiringStage(take) {
   if (ui.market === null && openable.size) ui.market = [...openable][0];
   const opening = starts.filter((l) => body(l.action).market === ui.market).map((l) => body(l.action).bid).sort((a, b) => a - b);
   return `<div class="st-row">${view.markets.map((m, i) => marketTile(m, i, openable.has(i))).join('')}</div>
-    <div class="st-row">${opening.length ? `${stepper(`open${ui.market}`, opening)}<button class="btn primary big" data-h="${on(() => act({ StartAuction: { market: ui.market, bid: ui.bid[`open${ui.market}`] } }))}">Open auction</button>` : ''}
+    <div class="st-row">${opening.length ? `${stepper(`open${ui.market}`, opening)}<button class="btn primary big" data-h="${on(() => act({ StartAuction: { market: ui.market, bid: ui.bid[bidKey(`open${ui.market}`)] } }))}">Open auction</button>` : ''}
       ${passInit.length ? `<button class="btn big ghost" title="${esc(passInit[0].text)}" data-h="${on(() => act('PassInitiative'))}">Pass</button>` : ''}
       <span class="bag" title="Tokens left to draw">${view.bag_count}</span></div>`;
 }
+// Amounts are remembered per position, so the next auction starts at its
+// minimum. Online the old position is redrawn after your move and before it
+// comes back, which would otherwise carry that auction's amount over.
+const bidKey = (key) => `${key}@${view.history_len}`;
 // A coin stepper over a sorted list of allowed values.
-function stepper(key, values) {
+function stepper(name, values) {
+  const key = bidKey(name);
   if (!values.includes(ui.bid[key])) ui.bid[key] = values[0];
   const i = values.indexOf(ui.bid[key]);
   const dec = on(() => { ui.bid[key] = values[Math.max(0, i - 1)]; drawRing(); });

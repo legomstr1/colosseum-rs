@@ -180,6 +180,50 @@ fn tied_players_get_no_star_from_the_deal() {
     assert_eq!(game.stars[&Asset::Gladiator], None);
 }
 
+/// Player 0 holds the Gladiator star; everyone then has `counts` Gladiators.
+fn gladiator_star_after(counts: [u32; 3]) -> Option<PlayerId> {
+    let mut game = new_game(3, 1);
+    game.stars.values_mut().for_each(|h| *h = None);
+    game.stars.insert(Asset::Gladiator, Some(PlayerId(0)));
+    for (p, n) in game.players.iter_mut().zip(counts) {
+        p.assets = Assets::new();
+        p.assets.add(Asset::Gladiator, n);
+    }
+    game.update_stars(&mut Vec::new());
+    game.stars[&Asset::Gladiator]
+}
+
+#[test]
+fn a_star_holder_keeps_it_until_someone_has_more() {
+    assert_eq!(gladiator_star_after([4, 4, 3]), Some(PlayerId(0)), "a tie with the holder leaves it");
+    assert_eq!(gladiator_star_after([4, 5, 3]), Some(PlayerId(1)));
+    assert_eq!(gladiator_star_after([3, 4, 4]), None, "nobody gets it when others tie above the holder");
+    assert_eq!(gladiator_star_after([2, 3, 3]), None);
+    assert_eq!(gladiator_star_after([2, 3, 2]), Some(PlayerId(1)));
+}
+
+#[test]
+fn a_donation_that_ties_two_players_above_the_holder_takes_the_star_away() {
+    let mut game = new_game(3, 1);
+    game.stars.values_mut().for_each(|h| *h = None);
+    game.stars.insert(Asset::Gladiator, Some(PlayerId(0)));
+    for (p, n) in game.players.iter_mut().zip([4, 3, 4]) {
+        p.assets = Assets::new();
+        p.assets.add(Asset::Gladiator, n);
+    }
+    game.phase = Phase::Closing(super::closing::Closing {
+        podium_winner: Some(PlayerId(0)),
+        discard_queue: Vec::new(),
+        donation: Some((PlayerId(1), PlayerId(0))),
+    });
+    let ev = game.apply(Action::RequestAsset { asset: Asset::Gladiator }).unwrap();
+    assert!(ev.contains(&GameEvent::StarAwardChanged {
+        asset: Asset::Gladiator,
+        from: Some(PlayerId(0)),
+        to: None,
+    }));
+}
+
 #[test]
 fn starting_stars_go_only_to_a_sole_leader() {
     for players in 3..=5 {

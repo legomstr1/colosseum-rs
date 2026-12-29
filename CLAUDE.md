@@ -83,6 +83,7 @@ The rules were paraphrased from the RulesPal copy of the rulebook, then correcte
 - Dice faces are 2, 3, 4, 5, 6 and a "your choice of 1–3" face (`dice.faces` in YAML; a list is a choice face, and the chosen distance is part of the `MoveNoble`/`MoveNobleCombined` action).
 - Any program for sale (11–30) can be bought; starting programs (1–10) never can.
 - Jokers never count toward star awards or star bonuses.
+- A star holder keeps the star until another player has more of that type. If several others are tied above the holder, nobody has the star.
 - The closing donation (last place takes a token from the podium winner) can't take Jokers, Emperor or SpecialEvent tokens.
 - Stars from the initial deal are awarded after every player is dealt; players tied for the most of a type all go without.
 - The start player moves one seat left each round (the second player becomes the first).
