@@ -42,6 +42,9 @@ pub struct Params {
     // ---------------------------------------------------------- acquiring
     pub open_gain: f64,
     pub final_open_gain: f64,
+    /// Final round: also open a batch that adds at least this many points to
+    /// our event (stars included, spares not) after the medals it costs.
+    pub final_net_gain: f64,
     pub joker_premium: u32,
     /// Final round: bid up to minimum + this times the batch's value.
     pub final_bid_mult: f64,
@@ -70,7 +73,8 @@ pub struct Params {
     pub rival_weight: f64,
     pub rival_free: f64,
     /// How much of a star award's points a trade that wins or loses it
-    /// counts for, on both sides (it can still change hands later).
+    /// counts for, on both sides (it can still change hands later). Tokens
+    /// discarded and requested at the closing count stars the same way.
     pub star_weight: f64,
     /// Accept offers worth at least this much to us.
     pub accept_gain: f64,
@@ -129,6 +133,7 @@ impl Default for Params {
             reserve_final_auction: false,
             open_gain: 0.5,
             final_open_gain: 3.0,
+            final_net_gain: 1.0,
             joker_premium: 8,
             final_bid_mult: 3.0,
             big_batch_gain: 8.0,

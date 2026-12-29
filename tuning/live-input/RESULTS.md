@@ -154,3 +154,41 @@ left out):
 | no overpay check | 30.3% | 41.0% |
 
 The two price schemes are within noise of each other.
+
+Then `coin_worth` stopped looking only at the partner's likely final event: until
+the final round, a token also fills a gap when a program the partner owns and can
+produce needs it. In game 5SBMQT a bot asked for a Horse and 9 coins for a
+Gladiator from a player whose Race of Janus was complete with two Horses.
+
+900 games per row, same seeds; standard error about 1.5. The rough people take
+40% of the offers the bot would take, make half its offers and never counter
+(a new stand-in, so don't compare with the human-like field above).
+
+| Variant | Win %, core/tuned-2/house field | Win %, rough people and core field |
+|---|---|---|
+| final event only | 29.2% | 35.9% |
+| owned programs too | 27.2% | 32.8% |
+| bidding on batches worth 5+ instead of 8+ (`big_batch_gain=5`) | 26.4% | 33.3% |
+| the same, 4 coins over the minimum (`big_batch_premium=4`) | 24.7% | 30.4% |
+
+Bidding more in auctions doesn't help. These samples are too small for the price
+change; the larger run below puts its cost near half a point.
+
+Two mistakes from game AEJPNM, both with tests on the real positions:
+- Tokens discarded and requested at the closing now count stars (`star_weight`).
+  The bot had thrown away a Gladiator, and the Gladiator star, to keep a spare Horse.
+- In the final round the bot opens a batch that adds at least `final_net_gain` 1
+  point to its event after the medals it costs. It had passed on a 5-point Ship
+  that cost one 3-point medal.
+
+6000 games per row in five batches of seeds, against rough people (2 in 5),
+the bot from before these changes, tuned-2 and house; standard error about 0.6.
+
+| Variant | Win % | Score |
+|---|---|---|
+| before | 30.3% | 83.0 |
+| price change only | 29.8% | 82.7 |
+| two fixes only | 32.4% | 83.6 |
+| all three | 31.9% | 83.3 |
+
+All three together beat "before" in each of the five batches.

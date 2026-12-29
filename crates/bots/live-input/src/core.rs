@@ -352,16 +352,31 @@ fn trade_gain(ctx: &Ctx, game: &Game, changed: &[(PlayerId, &Assets)], coins: i6
 /// What people would say `tokens` are worth in coins to `ctx.me`, who keeps
 /// `kept`. An average token is worth a medal's coins, more or less by its
 /// type's scarcity (events wanting it against tokens left), and more again
-/// when it fills a gap in the player's event, the closer the end is.
+/// when it fills a gap, the closer the end is. Gaps are those of the player's
+/// final event and, until the final round, of every program they own and can
+/// produce: a person minds breaking up a set they are about to use.
 fn coin_worth(ctx: &Ctx, game: &Game, kept: &Assets, tokens: &Assets) -> f64 {
     let average = game.rules().medals.coin_value as f64;
     let progress = game.round() as f64 / game.rules().num_rounds as f64;
     let target = ctx.target(game, kept).and_then(|id| game.config().event(id));
+    let owned = game
+        .player(ctx.me)
+        .programs
+        .iter()
+        .filter(|_| !last_round(game))
+        .filter_map(|q| game.config().event(q.id))
+        .filter(|d| fits(game, ctx.me, d));
+    let mut want = Assets::new();
+    for def in target.into_iter().chain(owned) {
+        for (a, n) in def.requirement_counts().iter() {
+            want.add(a, n.saturating_sub(want.count(a)));
+        }
+    }
     let mut hand = kept.clone();
     let mut total = 0.0;
     for (a, n) in tokens.iter() {
         for _ in 0..n {
-            let fills = a != Asset::Joker && target.is_some_and(|d| hand.count(a) < d.requirement_counts().count(a));
+            let fills = a != Asset::Joker && hand.count(a) < want.count(a);
             let need = if fills { 1.0 + (ctx.p.need_worth - 1.0) * progress } else { 1.0 };
             total += average * ctx.w[a.index()] * need;
             hand.add(a, 1);
@@ -642,6 +657,9 @@ impl Core {
                     .map(|m| (gain(m), m))
                     .max_by(|a, b| a.0.total_cmp(&b.0));
                 let Some((g, market)) = best else { return Action::PassInitiative };
+                if final_round && let Some(a) = open_for_final_event(&ctx, game, legal) {
+                    return a;
+                }
                 // Nobody left who could outbid the minimum: the market costs
                 // just that, and in the final round coins are only good for
                 // trading, so anything useful (trade goods included) is worth it.
@@ -1036,9 +1054,10 @@ impl Core {
         let p = self.p.clone();
         let ctx = Ctx::new(&p, game, me);
         let mine = &game.player(me).assets;
+        let value = |s: &Assets| plan_value(&ctx, game, s) + p.star_weight * star_points(&ctx, game, &[(me, s)]);
         let scored = legal.iter().filter_map(|a| match a {
-            Action::DiscardAsset { asset } => with(mine, &[], &[*asset]).map(|s| (plan_value(&ctx, game, &s), a)),
-            Action::RequestAsset { asset } => with(mine, &[*asset], &[]).map(|s| (plan_value(&ctx, game, &s), a)),
+            Action::DiscardAsset { asset } => with(mine, &[], &[*asset]).map(|s| (value(&s), a)),
+            Action::RequestAsset { asset } => with(mine, &[*asset], &[]).map(|s| (value(&s), a)),
             _ => None,
         });
         let mut best: Vec<(f64, &Action)> = Vec::new();
@@ -1073,6 +1092,34 @@ impl Core {
         };
         if legal.contains(&a) || game.is_legal(&a) { a } else { legal[legal.len() - 1].clone() }
     }
+}
+
+/// Final round: open the batch that adds the most points to our final event,
+/// if they beat the medals it takes to pay for it.
+fn open_for_final_event(ctx: &Ctx, game: &Game, legal: &[Action]) -> Option<Action> {
+    let me = game.player(ctx.me);
+    let rules = game.rules();
+    let def = ctx.target(game, &me.assets).and_then(|id| game.config().event(id))?;
+    let medal_points = rules.scoring.medal_bonus as f64;
+    let worth = |assets: &Assets| event_points(def, assets) + star_points(ctx, game, &[(ctx.me, assets)]);
+    let now = worth(&me.assets);
+    let gain = |batch: &[Asset]| {
+        let mut after = me.assets.clone();
+        batch.iter().filter(|a| **a != Asset::Emperor).for_each(|&a| after.add(a, 1));
+        let emperors = batch.iter().filter(|a| **a == Asset::Emperor).count() as u32;
+        worth(&after) - now + emperors.min(game.supply().medals) as f64 * medal_points
+    };
+    let (points, market) = (0..game.markets().len())
+        .filter(|&m| !game.markets()[m].is_empty())
+        .map(|m| (gain(&game.markets()[m]), m))
+        .max_by(|a, b| a.0.total_cmp(&b.0))?;
+    let bid = rules.acquiring.minimum_opening_bid;
+    let medals = bid.saturating_sub(me.coins).div_ceil(rules.medals.coin_value);
+    if medals > me.medals || points - medals as f64 * medal_points < ctx.p.final_net_gain {
+        return None;
+    }
+    let action = if medals > 0 { Action::ExchangeMedalForCoins } else { Action::StartAuction { market, bid } };
+    legal.contains(&action).then_some(action)
 }
 
 fn best_final_total(game: &Game, me: PlayerId) -> u32 {
@@ -1189,6 +1236,65 @@ mod tests {
             }
         }
         assert!(fair > 0 && unfair > 0, "{fair} fair, {unfair} unfair");
+    }
+
+    /// From an online game: in round 1 a player holding exactly the tokens of
+    /// Race of Janus was asked for one of its Horses and 9 coins.
+    #[test]
+    fn prices_count_programs_the_partner_owns() {
+        let p = Params::default();
+        let mut game = Game::new(Arc::new(GameConfig::embedded()), 4, 2317862621104292).unwrap();
+        let open = |market| Action::StartAuction { market, bid: 8 };
+        let pass = Action::PassBid;
+        for a in [
+            vec![Action::BuildLoge; 4],
+            vec![open(3), pass.clone(), pass.clone(), pass.clone()],
+            vec![open(0), pass.clone(), pass.clone()],
+            vec![open(1), pass.clone()],
+            vec![open(3), Action::EndTrading],
+        ]
+        .concat()
+        {
+            game.apply(a).unwrap();
+        }
+        let them = PlayerId(0);
+        let janus = game.config().event(4).unwrap();
+        assert!(game.player(them).owns_program(4) && missing(janus, &game.player(them).assets).is_empty());
+        let ctx = Ctx::new(&p, &game, them);
+        let one = |a: Asset| [a].into_iter().collect::<Assets>();
+        let ask = |coins| overpay(&ctx, &game, &one(Asset::Horse), &one(Asset::Gladiator), coins, 0.0);
+        assert!(ask(9) > p.max_overpay, "{}", ask(9));
+        assert!(ask(0) <= p.max_overpay, "{}", ask(0));
+    }
+
+    /// The online game AEJPNM after its first `moves` moves.
+    fn aejpnm(moves: usize) -> Game {
+        let saved: serde_json::Value = serde_json::from_str(include_str!("../testdata/aejpnm.json")).unwrap();
+        let history: Vec<Action> = serde_json::from_value(saved["history"].clone()).unwrap();
+        Game::replay(Arc::new(GameConfig::embedded()), 4, saved["seed"].as_u64().unwrap(), &history[..moves]).unwrap()
+    }
+
+    /// The bot held 5 Gladiators and their star. Discarding one gave the star
+    /// to a rival who also had 5; its spare Horse cost nothing.
+    #[test]
+    fn closing_discards_keep_stars() {
+        let game = aejpnm(195);
+        let action = Core::new(1, Params::default()).choose(&game, &game.legal_actions());
+        assert_eq!(action, Action::DiscardAsset { asset: Asset::Horse });
+    }
+
+    /// One Ship short of a complete final event, with 3 coins and 4 medals: the
+    /// Ship is worth 5 points and the medal that pays for it 3.
+    #[test]
+    fn cashes_a_medal_for_the_last_token_of_the_final_event() {
+        let mut game = aejpnm(212);
+        let mut core = Core::new(1, Params::default());
+        let action = core.choose(&game, &game.legal_actions());
+        assert_eq!(action, Action::ExchangeMedalForCoins);
+        game.apply(action).unwrap();
+        let action = core.choose(&game, &game.legal_actions());
+        let Action::StartAuction { market, .. } = action else { panic!("{action:?}") };
+        assert!(game.markets()[market].contains(&Asset::Ship));
     }
 
     fn gain_for(p: &Params, game: &Game, who: PlayerId, from: PlayerId, to: PlayerId, t: &TradeTerms) -> f64 {
