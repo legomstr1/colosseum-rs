@@ -47,7 +47,7 @@ const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 
 let config = null;
 let view = null;
 let ui = freshUi();
-let setup = { seats: ['human', 'house', 'house'] };
+let setup = { seats: ['human', 'house', 'house'], seed: '', more: false };
 let handlers = [];
 let showPrograms = false;
 let showMarkets = false;
@@ -246,37 +246,68 @@ async function act(action) {
   }
 }
 
-// ---------- setup screen ----------
+// ---------- menu screen ----------
+// Every screen without a game (the menu, password, waiting room, joining)
+// stands in front of the arena at sunset (arena.svg).
+const menuPage = (inner, cls = '') => `<div class="menu"><div class="setup ${cls}">${inner}</div></div>`;
+const MENU_TABS = [['local', 'Local'], ['host', 'Host'], ['join', 'Join']];
+let menuTab = 'local';
+const CREDITS = `<div class="hint credits">Icons by Lorc, Delapouite and Cathelineau from <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a>, under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>.</div>`;
+
+function pickMenuTab(id) {
+  menuTab = id;
+  render();
+  document.getElementById(`tab-${id}`)?.focus();
+}
+
 function renderSetup() {
+  // Without the online server (impresario-web) there's only local play.
+  const canHost = window.impresarioCanHost;
+  const tab = canHost ? menuTab : 'local';
+  const tabs = canHost ? `<div class="menu-tabs" role="tablist">${MENU_TABS.map(([id, label]) =>
+    `<button role="tab" id="tab-${id}" aria-controls="menu-panel" aria-selected="${id === tab}" tabindex="${id === tab ? 0 : -1}" data-h="${on(() => pickMenuTab(id))}">${label}</button>`).join('')}</div>` : '';
+  const panel = { local: localPanel, host: hostPanel, join: joinPanel }[tab]();
+  return menuPage(`
+      <h1>Impresario</h1>
+      <div class="tagline">Produce the most spectacular event in Rome.</div>
+      <div class="menu-box">${tabs}<div class="menu-panel" id="menu-panel" ${canHost ? `role="tabpanel" aria-labelledby="tab-${tab}"` : ''}>${panel}</div></div>
+      <button class="btn dark" data-h="${on(pickSaveFile)}">Load a saved game</button>
+      ${CREDITS}`);
+}
+
+const nameField = () => `<label class="field">Your name<input class="input" id="pname" maxlength="24" placeholder="Name" value="${esc(savedName())}"></label>`;
+
+function localPanel() {
   const counts = Object.keys(rules().starting_positions).map(Number);
   const [min, max] = [Math.min(...counts), Math.max(...counts)];
-  const canHost = window.impresarioCanHost;
   const seats = setup.seats.map((s, i) => {
-    const opts = seatKinds.map((k) =>
-      `<option value="${k}" ${s === k ? 'selected' : ''}>${SEAT_LABEL[k]}${k === 'human' ? '' : ' bot'}</option>`).join('');
-    return `<div class="seat-row"><span class="dot" style="--pc:${pColor(i)}"></span><b style="width:28px">${esc(pName(i))}</b><select class="input seat-kind" data-seat="${i}">${opts}</select></div>`;
+    // With one kind of bot the seat just switches; otherwise pick from the list.
+    const pick = seatKinds.length === 2
+      ? `<button class="btn seat-switch" aria-label="Player ${i + 1}: ${s === 'human' ? 'person' : 'bot'}, press to change" data-h="${on(() => { setup.seats[i] = s === 'human' ? defaultBot() : 'human'; render(); })}">${s === 'human' ? 'Person' : 'Bot'}</button>`
+      : `<select class="input seat-kind" aria-label="Player ${i + 1}" data-seat="${i}">${seatKinds.map((k) =>
+        `<option value="${k}" ${s === k ? 'selected' : ''}>${k === 'human' ? 'Person' : `${SEAT_LABEL[k]} bot`}</option>`).join('')}</select>`;
+    return `<div class="seat-row"><span class="dot" style="--pc:${pColor(i)}"></span><b>Player ${i + 1}</b><span class="spacer"></span>${pick}</div>`;
   }).join('');
   return `
-    <div class="setup">
-      <h1>Impresario</h1>
-      <div class="muted">Produce the most spectacular event in Rome.</div>
-      ${canHost ? `<div class="card"><h3>Play online with friends</h3>
-        <div class="muted" style="margin-bottom:10px">You get a link to share. Choose the number of seats and add bots while you wait for people to join.</div>
-        <div class="row"><input class="input" id="pname" maxlength="24" placeholder="Your name" value="${esc(savedName())}" style="width:170px"><button class="btn primary" data-h="${on(createOnline)}">Create online game</button></div>
-        <div class="row" style="margin-top:10px"><input class="input" id="joincode" maxlength="6" placeholder="Game code" autocomplete="off" style="width:170px;text-transform:uppercase"><button class="btn" data-h="${on(joinByCode)}">Join game</button></div>
-      </div>` : ''}
-      <div class="card"><h3>${canHost ? 'Play on this device' : 'Players'}</h3>
-        <div class="muted" style="margin-bottom:10px">Everyone marked Human plays from this screen.</div>
-        <div style="display:flex;flex-direction:column;gap:10px">${seats}</div>
-        <div class="btns" style="margin-top:12px;justify-content:flex-start">
-          <button class="btn small" ${setup.seats.length >= max ? 'disabled' : ''} data-h="${on(() => { setup.seats.push(defaultBot()); render(); })}">Add player</button>
-          <button class="btn small" ${setup.seats.length <= min ? 'disabled' : ''} data-h="${on(() => { setup.seats.pop(); render(); })}">Remove player</button>
+        <div class="menu-seats">${seats}</div>
+        <div class="menu-pair">
+          <button class="btn" ${setup.seats.length >= max ? 'disabled' : ''} data-h="${on(() => { setup.seats.push(defaultBot()); render(); })}">Add player</button>
+          <button class="btn" ${setup.seats.length <= min ? 'disabled' : ''} data-h="${on(() => { setup.seats.pop(); render(); })}">Remove</button>
         </div>
-        <div class="row" style="margin-top:14px"><input class="input" id="seed" placeholder="Seed (optional)" style="width:130px">
-          <span class="spacer"></span><button class="btn" data-h="${on(pickSaveFile)}">Load game</button><button class="btn primary" data-h="${on(startGame)}">Start game</button></div></div>
-      <div class="hint">Icons by Lorc, Delapouite and Cathelineau from <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a>, under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>.</div>
-    </div>`;
+        <button class="btn primary big" data-h="${on(startGame)}">Start game</button>
+        <details id="menu-more" ${setup.more ? 'open' : ''}><summary>More options</summary>
+          <label class="field">Seed<input class="input" id="seed" inputmode="numeric" placeholder="Random" value="${esc(setup.seed)}"></label></details>`;
 }
+
+const hostPanel = () => `
+        ${nameField()}
+        <button class="btn primary big" data-h="${on(createOnline)}">Create online game</button>
+        <div>You get a link to share. Pick seats and add bots while friends arrive.</div>`;
+
+const joinPanel = () => `
+        ${nameField()}
+        <label class="field">Game code<input class="input" id="joincode" maxlength="6" placeholder="6 letters and digits" autocomplete="off"></label>
+        <button class="btn primary big" data-h="${on(joinByCode)}">Join game</button>`;
 
 // ---------- online play (see crates/impresario-wasm/web/online.js) ----------
 // The site password screen: shown when the server answers 401, then `then`
@@ -310,16 +341,14 @@ async function submitLogin() {
 }
 
 function renderLogin() {
-  return `
-    <div class="setup">
+  return menuPage(`
       <h1>Impresario</h1>
-      <div class="muted">Online games are for friends. Enter the password you were given.</div>
+      <div class="tagline">Online games are for friends. Enter the password you were given.</div>
       <form class="card" id="loginform"><h3>Password</h3>
         <input class="input" id="password" type="password" autocomplete="current-password" ${login.busy ? 'disabled' : ''}>
         ${login.error ? `<div class="hint" style="color:#a8241a;margin-top:8px">${esc(login.error)}</div>` : ''}
         <div class="btns" style="margin-top:12px"><button class="btn primary big" type="submit" ${login.busy ? 'disabled' : ''}>Enter</button></div>
-      </form>
-    </div>`;
+      </form>`);
 }
 
 function savedName() {
@@ -337,6 +366,8 @@ function typedName() {
 function joinByCode() {
   const el = document.getElementById('joincode');
   const code = el.value.trim().toUpperCase();
+  const name = document.getElementById('pname')?.value.trim();
+  if (name) try { localStorage.setItem('impresario.name', name); } catch { /* storage off */ }
   if (!/^[0-9A-Z]{6}$/.test(code)) { toast('A game code has 6 letters and digits'); el.focus(); return; }
   location.href = `${location.pathname}?g=${code}`;
 }
@@ -405,15 +436,14 @@ function renderLobby(o) {
       if (hosting) btns.push(small('Give to a bot', () => o.setSeat(i, bot)));
     }
     if (hosting && !(name && here) && o.seats.length > min) btns.push(small('Remove', () => o.removeSeat(i), 'Remove this seat'));
-    return `<div class="seat-row lobby-seat"><span class="dot" style="--pc:${pColor(i)}"></span><span class="num">P${i + 1}</span>${who}<span class="spacer"></span>${btns.join('')}</div>`;
+    return `<div class="seat-row lobby-seat"><span class="dot" style="--pc:${pColor(i)}"></span><span class="num">P${i + 1}</span>${who}<span class="seat-btns">${btns.join('')}</span></div>`;
   }).join('');
   const open = o.seats.filter((k, i) => k === 'human' && !o.names[i]).length;
   const hostName = o.host !== null ? o.names[o.host] : '';
   const note = hosting ? (open ? `${open === 1 ? 'A bot plays the open seat' : `Bots play the ${open} open seats`} until someone takes ${open === 1 ? 'it' : 'one'}.` : 'Every seat is filled.')
     : seated ? `Waiting for ${esc(hostName)} to start the game.`
       : open ? 'Pick an open seat to play.' : `Every seat is taken. ${hostName ? `Ask ${esc(hostName)} to add one, or stay` : 'Stay'} here to watch.`;
-  return `
-    <div class="setup">
+  return menuPage(`
       <h1>Impresario</h1>
       <div class="card"><h3>Invite friends</h3>
         <div class="row"><input class="input" id="invite" readonly value="${esc(inviteLink())}" style="flex:1;min-width:0"><button class="btn" data-h="${on(copyInvite)}">Copy link</button></div>
@@ -422,21 +452,20 @@ function renderLobby(o) {
       <div class="card"><h3>Seats (${o.seats.length})</h3>
         <div style="display:flex;flex-direction:column;gap:10px">${rows}</div>
         ${hosting ? `<div class="btns" style="margin-top:12px;justify-content:flex-start"><button class="btn small" ${o.seats.length >= max ? `disabled title="${max} players at most"` : ''} data-h="${on(() => o.addSeat())}">Add seat</button></div>` : ''}</div>
-      <div class="muted" id="lobbynote">${note}</div>
+      <div class="note" id="lobbynote">${note}</div>
       <div class="row"><button class="btn big" data-h="${on(leaveOnline)}">Leave</button><span class="spacer"></span>
-        ${hosting ? `<button class="btn primary big" data-h="${on(() => o.startGame())}">Start game</button>` : ''}</div>
-    </div>`;
+        ${hosting ? `<button class="btn primary big" data-h="${on(() => o.startGame())}">Start game</button>` : ''}</div>`, 'lobby');
 }
 
 // Before this browser has a seat: pick one, or watch.
 function renderJoin() {
   const o = window.impresarioOnline;
   if (o.state === 'missing') {
-    return `<div class="setup"><h1>Impresario</h1><div class="card">There's no game ${esc(o.code)}. Check the link, or <a href="${location.pathname}">start a new game</a>.</div></div>`;
+    return menuPage(`<h1>Impresario</h1><div class="card">There's no game ${esc(o.code)}. Check the link, or <a href="${location.pathname}">start a new game</a>.</div>`);
   }
   if (o.state === 'lobby') return renderLobby(o);
   if (o.state !== 'join') {
-    return `<div class="setup"><h1>Impresario</h1><div class="muted">Connecting to game ${esc(o.code)}…</div></div>`;
+    return menuPage(`<h1>Impresario</h1><div class="tagline">Connecting to game ${esc(o.code)}…</div>`);
   }
   const sit = (i) => { const name = typedName(); if (name !== null) o.join(i, name); };
   const rows = o.seats.map((kind, i) => {
@@ -452,15 +481,13 @@ function renderJoin() {
         <button class="btn small primary" data-h="${on(() => sit(i))}">Sit here</button>`;
     return `<div class="seat-row"><span class="dot" style="--pc:${pColor(i)}"></span><b style="width:28px">P${i + 1}</b><span class="spacer"></span>${right}</div>`;
   }).join('');
-  return `
-    <div class="setup">
+  return menuPage(`
       <h1>Impresario</h1>
-      <div class="muted">Online game <b>${esc(o.code)}</b>. This game has started. Pick a seat to play, or watch.</div>
+      <div class="tagline">Online game <b>${esc(o.code)}</b>. This game has started. Pick a seat to play, or watch.</div>
       <div class="card"><h3>Your name</h3><input class="input" id="pname" maxlength="24" placeholder="Name" value="${esc(savedName())}"></div>
       <div class="card"><h3>Seats</h3><div style="display:flex;flex-direction:column;gap:10px">${rows}</div></div>
       <div class="row"><button class="btn big" data-h="${on(copyInvite)}">Copy invite link</button><span class="spacer"></span>
-        <button class="btn big" data-h="${on(() => o.watch())}">Just watch</button></div>
-    </div>`;
+        <button class="btn big" data-h="${on(() => o.watch())}">Just watch</button></div>`);
 }
 
 // Hooks for online.js: show a game, play moves as they arrive, small updates.
@@ -495,7 +522,7 @@ window.impresarioPatch = (fn) => {
 window.impresarioToast = (msg) => toast(msg);
 
 async function startGame() {
-  const seed = document.getElementById('seed').value.trim();
+  const seed = setup.seed.trim();
   const req = { seats: setup.seats };
   if (seed !== '') req.seed = Number(seed);
   try {
@@ -1629,7 +1656,7 @@ function render() {
     for (const [id, value, focused, from, to] of typed) {
       const el = document.getElementById(id);
       if (!el) continue;
-      el.value = value;
+      if (id !== 'seed') el.value = value;
       if (focused) { el.focus(); el.setSelectionRange(from, to); }
     }
     return;
@@ -1670,6 +1697,7 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'seed') { setup.seed = e.target.value; return; }
   if (e.target.id === 'replay-range') document.getElementById('replay-label').textContent = `Move ${e.target.value} / ${view.replay.total}`;
 });
 
@@ -1683,7 +1711,15 @@ document.addEventListener('change', (e) => {
   render();
 });
 
+// A <details> toggles without bubbling: listen on the way down.
+document.addEventListener('toggle', (e) => { if (e.target.id === 'menu-more') setup.more = e.target.open; }, true);
+
 document.addEventListener('keydown', (e) => {
+  if (e.target.matches('.menu-tabs [role=tab]') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    const at = MENU_TABS.findIndex(([id]) => id === menuTab) + (e.key === 'ArrowRight' ? 1 : -1);
+    pickMenuTab(MENU_TABS[(at + MENU_TABS.length) % MENU_TABS.length][0]);
+    return;
+  }
   if (e.key === 'Enter' && e.target.id === 'joincode') { joinByCode(); return; }
   if (!view || e.target.matches('input, select, textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape' && showSupply) { toggleSupply(); return; }
