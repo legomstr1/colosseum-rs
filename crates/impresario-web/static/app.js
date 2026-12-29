@@ -61,6 +61,7 @@ const SPEEDS = { slow: 1800, normal: 1050, fast: 520, off: 0 };
 const SPEED_LABEL = { slow: 'Slow', normal: 'Normal', fast: 'Fast', off: 'Off' };
 let speed = (() => { try { return localStorage.getItem('impresario.speed') || 'normal'; } catch { return 'normal'; } })();
 if (!(speed in SPEEDS)) speed = 'normal';
+let lastPartner = null; // who you last built a trade offer for
 let playback = null; // {frame, i, total, prevOffer, skipped, wake}
 let playSeq = 0; // a newer playback, or any other view change, stops the current one
 let lastMoves = {}; // seat -> its latest move, shown on the bench
@@ -820,8 +821,12 @@ function stageHtml() {
   const pc = pColor(cur ?? me());
   if (playback) return spectateStage();
   if (view.game_over) return `<div class="stage idle">${gameOverInner()}</div>`;
+  // An offer between others, or yours waiting for its answer, looks like one to you, minus the buttons.
+  if (phaseName(view.phase) === 'Trading' && phaseBody(view.phase).offer && !view.human_to_act) {
+    return `<div class="stage trade" style="--pc:${pc}">${tradingStage(() => [])}</div>`;
+  }
   if (!view.human_to_act && !view.replay) {
-    return `<div class="stage idle watch"><div class="thinking"><span class="who-chip" style="--pc:${pc}">${pName(cur)}</span><span class="dots"><i></i><i></i><i></i></span></div>${watchScene()}</div>`;
+    return `<div class="stage idle watch"><div class="thinking"><span class="who-chip" style="--pc:${pc}">${pName(cur)}</span>${phaseName(view.phase) === 'Trading' ? 'is deciding what to trade' : ''}<span class="dots"><i></i><i></i><i></i></span></div>${watchScene()}</div>`;
   }
   const ph = phaseName(view.phase);
   const handled = new Set(['ExchangeMedalForCoins', 'ExchangeSpecialEventForMedal']);
@@ -839,13 +844,13 @@ function stageHtml() {
   return `<div class="stage ${cls}" style="--pc:${pc}">${inner}${extra}</div>`;
 }
 
-// While someone else decides: their roll or the offer on the table, the latest
-// moves, and the shops, to look at but not buy from.
+// While someone else decides: their roll, the latest moves, and the shops, to
+// look at but not buy from.
 function watchScene() {
   const none = () => [];
   const ph = phaseName(view.phase);
   if (ph === 'Acquiring') return `${acquiringStage(none)}${recentMoves()}`;
-  const now = { Investing: () => investingStage(none, true), Trading: offerScene, Producing: diceScene }[ph];
+  const now = { Investing: () => investingStage(none, true), Producing: diceScene }[ph];
   return `${now ? now() : ''}${recentMoves()}<div class="st-row mkstrip">${view.markets.map((m, i) =>
     `<div class="mk ${m.length ? '' : 'empty'}" title="Market ${i + 1}" data-loc="m${i}">${m.map((a) => tok(a)).join('')}</div>`).join('')}</div>`;
 }
@@ -924,91 +929,134 @@ function stepper(key, values) {
   return `<span class="stepper"><button ${i === 0 ? 'disabled' : ''} data-h="${dec}">−</button><span>${icon('coins')}${ui.bid[key]}</span><button ${i === values.length - 1 ? 'disabled' : ''} data-h="${inc}">+</button></span>`;
 }
 
-// Trading: a table between two hands. Click tokens onto the table to give or
-// ask for them; click them on the table to take them back.
+// Trading: two panels side by side, one per player. Each shows whose it is, what
+// they give and to whom, and what they keep. Your own panel is always on the left;
+// between two other players, the one making the offer is.
 function tradingStage(take) {
-  const ph = phaseBody(view.phase);
-  const offer = ph.offer;
+  const offer = phaseBody(view.phase).offer;
   const mine = me();
   take('AcceptTrade', 'RejectTrade', 'EndTrading');
-  const order = orderStrip(offer ? offer.from : (view.start_player + ph.turn) % n());
-  if (ui.trade) return tradeBuilder(order);
-  if (offer && offer.to === mine) {
+  if (ui.trade) return tradeBuilder();
+  if (offer && offer.to === mine && !view.replay) {
     const t = offer.terms;
     const accept = legalOf('AcceptTrade');
-    return `<div class="trow"><span class="who-chip" style="--pc:${pColor(offer.from)}">${pName(offer.from)}</span><span class="spacer"></span>${order}</div>
-      <div class="hand-line dim" style="--pc:${pColor(offer.from)}">${handRow(view.players[offer.from].assets, { mark: t.give })}</div>
-      <div class="deal big">${flow(offer.from, mine, t.give, t.give_coins)}${flow(mine, offer.from, t.receive, t.receive_coins)}</div>
-      <div class="hand-line dim" style="--pc:${pColor(mine)}">${handRow(view.players[mine].assets, { mark: t.receive })}</div>
-      <div class="trow"><span class="spacer"></span>
-        <button class="round-btn no" title="Reject" data-h="${on(() => act('RejectTrade'))}">✕</button>
-        <button class="round-btn counter" title="Counter-offer" ${view.can_counter ? `data-h="${on(() => {
-          ui.trade = { to: offer.from, counter: true, was: offer, give: { ...t.receive }, giveCoins: t.receive_coins, receive: { ...t.give }, receiveCoins: t.give_coins };
-          drawRing();
-        })}"` : 'disabled'}>↺</button>
-        <button class="round-btn yes" title="${accept.length ? 'Accept' : "You can't accept these terms"}" ${accept.length ? `data-h="${on(() => act('AcceptTrade'))}"` : 'disabled'}>✓</button></div>`;
+    const counter = () => {
+      ui.trade = { to: offer.from, counter: true, was: offer, give: { ...t.receive }, giveCoins: t.receive_coins, receive: { ...t.give }, receiveCoins: t.give_coins };
+      drawRing();
+    };
+    return `${offerHead(offer)}${dealPanels(offer)}${tradeFoot(`
+      <button class="btn big no" data-h="${on(() => act('RejectTrade'))}">Reject</button>
+      <button class="btn big" ${view.can_counter ? `data-h="${on(counter)}"` : 'disabled title="No counter-offers left this turn"'}>Counter</button>
+      <button class="btn big yes" ${accept.length ? `data-h="${on(() => act('AcceptTrade'))}"` : 'disabled title="You can\'t accept these terms"'}>Accept</button>`)}`;
   }
-  if (view.can_propose && ensureTrade()) return tradeBuilder(order);
-  return `<div class="trow"><span class="spacer"></span>${order}</div>`;
+  if (view.can_propose && ensureTrade()) return tradeBuilder();
+  return offer ? `${offerHead(offer)}${dealPanels(offer)}${tradeFoot()}` : tradeFoot();
 }
-// A fresh offer to build whenever the human may propose one.
+// A fresh offer to build whenever the human may propose one, to the player they
+// last dealt with.
 function ensureTrade() {
   if (!ui.trade && view.can_propose && phaseName(view.phase) === 'Trading') {
     const others = view.players.map((p) => p.id).filter((i) => i !== me());
-    ui.trade = { to: others[0], counter: false, give: {}, giveCoins: 0, receive: {}, receiveCoins: 0 };
+    pickPartner(others.includes(lastPartner) ? lastPartner : others[0]);
   }
   return ui.trade;
 }
-function orderStrip(now) {
+// Starts over with another partner, keeping what you put on the table.
+function pickPartner(i) {
+  lastPartner = i;
+  const { give = {}, giveCoins = 0 } = ui.trade || {};
+  ui.trade = { to: i, counter: false, give, giveCoins, receive: {}, receiveCoins: 0 };
+}
+// Stepping through past moves shows every player by name, whoever was to act.
+const isYou = (i) => !view.replay && youOr(i) === 'You';
+// The name to use in a sentence: no "away" note, escaped.
+const tradeName = (i, you = 'You') => (isYou(i) ? you : esc(pName(i).replace(/ · (bot|away)$/, '')));
+const tradeChip = (i, you) => `<span class="who-chip" style="--pc:${pColor(i)}"><span class="nm">${tradeName(i, you)}</span></span>`;
+// Whose turn it is to trade, in order.
+function orderStrip() {
+  const now = (view.start_player + phaseBody(view.phase).turn) % n();
   const seats = Array.from({ length: n() }, (_, k) => (view.start_player + k) % n());
-  return `<span class="order">${seats.map((i) => `<span class="odot ${i === now ? 'now' : ''}" style="--pc:${pColor(i)}">${youOr(i)}</span>`).join('<span class="osep">›</span>')}</span>`;
+  return `<span class="order" title="Players trade in this order"><span class="muted">Turn order</span>${seats.map((i) =>
+    `<span class="odot ${i === now ? 'now' : ''}" style="--pc:${pColor(i)}">${tradeName(i)}</span>`).join('<span class="osep">›</span>')}</span>`;
 }
+// A trade move being played can end the phase, and then there is no order to show.
+const tradeFoot = (buttons = '') => `<div class="trow tfoot">${phaseName(view.phase) === 'Trading' ? orderStrip() : ''}<span class="spacer"></span>${buttons}</div>`;
 const tradeable = (map) => Object.fromEntries(Object.entries(map).filter(([a]) => !UNTRADEABLE.has(a)));
-// A hand: one tile per token in a row. `click(asset)` makes tiles buttons;
-// `mark` outlines that many tiles of each type.
-function handRow(map, opts = {}) {
+// A hand: one tile per token in a row. `click(asset)` makes tiles buttons.
+function handRow(map, click, verb = '') {
   const list = entries(map);
-  if (!list.length) return '<span class="muted">–</span>';
-  return `<span class="hand">${list.map(([a, k]) => `<span class="hgrp">${Array.from({ length: k }, (_, j) => {
-    const leaving = j < (opts.mark?.[a] || 0);
-    return opts.click
-      ? `<button class="tokbtn" title="${a}" data-h="${on(() => opts.click(a))}">${tok(a)}</button>`
-      : `<span class="tokbtn ${leaving ? 'leaving' : ''}">${tok(a)}</span>`;
-  }).join('')}</span>`).join('')}</span>`;
+  if (!list.length) return '<span class="muted">No tokens</span>';
+  return `<span class="hand">${list.map(([a, k]) => `<span class="hgrp">${Array.from({ length: k }, () => (click
+    ? `<button class="tokbtn" title="${verb} ${a}" data-h="${on(() => click(a))}">${tok(a)}</button>` : tok(a))).join('')}</span>`).join('')}</span>`;
 }
-// One direction of a deal: [from] → tokens and coins → [to].
-function flow(from, to, assets, coins, opts = {}) {
-  const items = entries(assets).flatMap(([a, k]) => Array.from({ length: k }, () => (opts.click
-    ? `<button class="tokbtn" title="Take back ${a}" data-h="${on(() => opts.click(a))}">${tok(a)}</button>`
-    : tok(a)))).join('');
-  const coinsPart = opts.coins
-    ? `<span class="cstep"><button data-h="${on(() => opts.coins(-1))}">−</button><span>${icon('coins')}${coins}</span><button data-h="${on(() => opts.coins(1))}">+</button></span>`
-    : coins ? `<span class="cpile">${icon('coins')}${coins}</span>` : '';
-  return `<div class="flow" style="--a:${pColor(from)};--b:${pColor(to)}"><span class="who a">${youOr(from)}</span>
-    <span class="tray">${items}${coinsPart}</span><span class="arrow">→</span><span class="who b">${youOr(to)}</span></div>`;
+// One player's side of a deal. `o`: label (what the tray holds), gives and coins
+// (what's in it), net (coins they gain), hand and handLabel; while building also
+// take, put and step, to move tokens and coins.
+function tradeSide(i, o) {
+  const p = view.players[i];
+  const items = entries(o.gives).flatMap(([a, k]) => Array.from({ length: k }, () => (o.take
+    ? `<button class="tokbtn" title="Take back ${a}" data-h="${on(() => o.take(a))}">${tok(a)}</button>` : tok(a)))).join('');
+  const coins = o.step
+    ? `<span class="cstep"><button title="Fewer coins" ${o.coins <= 0 ? 'disabled' : `data-h="${on(() => o.step(-1))}"`}>−</button><span>${icon('coins')}${o.coins}</span><button title="More coins" ${o.coins >= p.coins ? 'disabled' : `data-h="${on(() => o.step(1))}"`}>+</button></span>`
+    : o.coins ? `<span class="cpile">${icon('coins')}${o.coins}</span>` : '';
+  return `<div class="tside" style="--pc:${pColor(i)}">
+    <div class="tsh">${tradeChip(i)}<span class="spacer"></span><span class="tcoins" title="${o.net ? 'Coins now, and after this trade' : 'Coins'}">${icon('coins')}${p.coins}${o.net ? `<span class="after">→ ${p.coins + o.net}</span>` : ''}</span></div>
+    <div class="tgive"><div class="tlabel">${o.label}</div><div class="tray">${items || (o.coins && !o.step ? '' : '<span class="muted">Nothing</span>')}${coins}</div></div>
+    <div class="tkeep"><span class="tlabel">${o.handLabel}</span>${handRow(o.hand, o.put, o.verb)}</div></div>`;
 }
-function tradeBuilder(order) {
+const swapIcon = '<div class="tswap" aria-hidden="true">⇄</div>';
+// An offer as two panels. `state` is open, accepted (the tokens have already
+// changed hands) or rejected (they never will).
+function dealPanels(o, state = 'open') {
+  const t = o.terms;
+  const flip = isYou(o.to);
+  const verb = (i) => ({ open: isYou(i) ? 'give' : 'gives', accepted: 'gave', rejected: 'would have given' }[state]);
+  const side = (i, to, gives, coins, gets) => tradeSide(i, {
+    label: `<b>${tradeName(i)}</b> ${verb(i)} <b>${tradeName(to, 'you')}</b>`,
+    gives, coins,
+    net: state === 'open' ? gets - coins : 0,
+    hand: tradeable(state === 'open' ? subtract(view.players[i].assets, gives) : view.players[i].assets),
+    handLabel: state === 'open' ? (isYou(i) ? 'You keep' : 'Keeps') : state === 'accepted' ? 'Now has' : 'Still has',
+  });
+  const from = side(o.from, o.to, t.give, t.give_coins, t.receive_coins);
+  const to = side(o.to, o.from, t.receive, t.receive_coins, t.give_coins);
+  return `<div class="tdeal ${state}">${flip ? to : from}${swapIcon}${flip ? from : to}</div>`;
+}
+// Who is offering to whom, and who has to answer.
+function offerHead(o) {
+  const ph = phaseBody(view.phase);
+  const counter = o.from !== (view.start_player + ph.turn) % n();
+  const verb = `${counter ? 'make' : 'offer'}${isYou(o.from) ? '' : 's'} ${tradeChip(o.to, 'you')} a ${counter ? 'counter-offer' : 'trade'}`;
+  const wait = isYou(o.to) ? '<span class="stamp wait mine">Your answer?</span>' : `<span class="stamp wait">Waiting for ${tradeName(o.to)}</span>`;
+  return `<div class="thead">${tradeChip(o.from)} ${verb}${wait}</div>`;
+}
+function tradeBuilder() {
   const tr = ui.trade;
   const mine = me();
   const them = tr.to;
-  const add = (side, a) => { tr[side][a] = (tr[side][a] || 0) + 1; drawRing(); };
-  const remove = (side, a) => { tr[side][a] -= 1; if (!tr[side][a]) delete tr[side][a]; drawRing(); };
+  const add = (side) => (a) => { tr[side][a] = (tr[side][a] || 0) + 1; drawRing(); };
+  const remove = (side) => (a) => { tr[side][a] -= 1; if (!tr[side][a]) delete tr[side][a]; drawRing(); };
   const coins = (key, max) => (d) => { tr[key] = Math.max(0, Math.min(max, tr[key] + d)); drawRing(); };
-  const terms = () => ({ give: tr.give, give_coins: tr.giveCoins, receive: tr.receive, receive_coins: tr.receiveCoins });
-  const partners = tr.counter ? '' : `<span class="row">${view.players.map((p) => p.id).filter((i) => i !== mine).map((i) =>
-    `<button class="pdot ${them === i ? 'on' : ''}" style="--pc:${pColor(i)}" data-h="${on(() => { ui.trade = { ...tr, to: i, receive: {}, receiveCoins: 0 }; render(); })}">${pName(i)}</button>`).join('')}</span>`;
-  const was = tr.counter ? `<span class="was" title="Their offer">${flow(tr.was.from, mine, tr.was.terms.give, tr.was.terms.give_coins)}${flow(mine, tr.was.from, tr.was.terms.receive, tr.was.terms.receive_coins)}</span>` : '';
+  const terms = { give: tr.give, give_coins: tr.giveCoins, receive: tr.receive, receive_coins: tr.receiveCoins };
+  const mini = (assets, c) => `${entries(assets).flatMap(([a, k]) => Array.from({ length: k }, () => tok(a, 'sm'))).join('')}${c ? `<span class="cpile">${icon('coins')}${c}</span>` : ''}` || 'nothing';
+  const head = tr.counter
+    ? `<div class="thead">Your counter-offer to ${tradeChip(them)}<span class="was">They offered ${mini(tr.was.terms.give, tr.was.terms.give_coins)} for your ${mini(tr.was.terms.receive, tr.was.terms.receive_coins)}</span></div>`
+    : `<div class="thead">Offer a trade to ${view.players.map((p) => p.id).filter((i) => i !== mine).map((i) =>
+      `<button class="pdot ${them === i ? 'on' : ''}" style="--pc:${pColor(i)}" aria-pressed="${them === i}" data-h="${on(() => { if (i !== them) { pickPartner(i); render(); } })}">${tradeName(i)}</button>`).join('')}</div>`;
   const empty = !sumMap(tr.give) && !sumMap(tr.receive) && !tr.giveCoins && !tr.receiveCoins;
-  const send = on(() => act(tr.counter ? { CounterTrade: { terms: terms() } } : { ProposeTrade: { to: them, terms: terms() } }));
   const done = legalOf('EndTrading');
-  return `<div class="trow">${tr.counter ? `<span class="who-chip" style="--pc:${pColor(them)}">↺ ${pName(them)}</span>` : partners}${was}<span class="spacer"></span>${order}</div>
-    <div class="hand-line" style="--pc:${pColor(them)}">${handRow(subtract(tradeable(view.players[them].assets), tr.receive), { click: (a) => add('receive', a) })}</div>
-    <div class="deal">${flow(mine, them, tr.give, tr.giveCoins, { click: (a) => remove('give', a), coins: coins('giveCoins', view.players[mine].coins) })}
-      ${flow(them, mine, tr.receive, tr.receiveCoins, { click: (a) => remove('receive', a), coins: coins('receiveCoins', view.players[them].coins) })}</div>
-    <div class="hand-line" style="--pc:${pColor(mine)}">${handRow(subtract(tradeable(view.players[mine].assets), tr.give), { click: (a) => add('give', a) })}</div>
-    <div class="trow"><span class="spacer"></span>
-      ${tr.counter ? `<button class="btn ghost" data-h="${on(() => { ui.trade = null; drawRing(); })}">Back</button>` : done.length ? `<button class="btn ghost" data-h="${on(() => act('EndTrading'))}">Done trading</button>` : ''}
-      <button class="btn primary big" ${empty ? 'disabled' : `data-h="${send}"`}>${tr.counter ? 'Counter' : 'Offer'}</button></div>`;
+  const name = tradeName(them);
+  return `${head}<div class="tdeal">${tradeSide(mine, {
+    label: `<b>You</b> give <b>${name}</b>`, gives: tr.give, coins: tr.giveCoins, net: tr.receiveCoins - tr.giveCoins,
+    hand: subtract(tradeable(view.players[mine].assets), tr.give), handLabel: 'Tap to give', verb: 'Give',
+    put: add('give'), take: remove('give'), step: coins('giveCoins', view.players[mine].coins),
+  })}${swapIcon}${tradeSide(them, {
+    label: `<b>${name}</b> gives <b>you</b>`, gives: tr.receive, coins: tr.receiveCoins, net: tr.giveCoins - tr.receiveCoins,
+    hand: subtract(tradeable(view.players[them].assets), tr.receive), handLabel: 'Tap to ask', verb: 'Ask for',
+    put: add('receive'), take: remove('receive'), step: coins('receiveCoins', view.players[them].coins),
+  })}</div>${tradeFoot(`
+    ${tr.counter ? `<button class="btn big ghost" data-h="${on(() => { ui.trade = null; drawRing(); })}">Back</button>` : done.length ? `<button class="btn big ghost" data-h="${on(() => act('EndTrading'))}">Done trading</button>` : ''}
+    <button class="btn primary big" ${empty ? 'disabled' : `data-h="${on(() => act(tr.counter ? { CounterTrade: { terms } } : { ProposeTrade: { to: them, terms } }))}"`}>${tr.counter ? 'Send counter-offer' : `Send offer to <span class="nm">${name}</span>`}</button>`)}`;
 }
 
 // Producing: dice (Roman numerals) pick which moves the board shows; program
@@ -1124,7 +1172,7 @@ function oppSeat(i) {
   const partner = (ui.trade && ui.trade.to === i) || (offer && (offer.from === i || offer.to === i));
   const pickable = ui.trade && !ui.trade.counter;
   const pills = p.programs.map((pr) => { const ev = event(pr.id); return `<span class="ppill ${pr.produced ? 'done' : ''}" data-prog="${pr.id}" title="${ev.id} · ${esc(ev.name)}"><span class="pno xs">${ev.id}</span>${pr.produced ? CHECK : arenaIcon(ev)}</span>`; }).join('');
-  return `<div class="seat opp ${view.current_player === i ? 'turn' : ''} ${partner ? 'partner' : ''} ${acted(i)}" style="--pc:${pColor(i)}" data-seat="${i}" ${pickable ? `data-h="${on(() => { ui.trade = { ...ui.trade, to: i, receive: {}, receiveCoins: 0 }; render(); })}"` : ''}>
+  return `<div class="seat opp ${view.current_player === i ? 'turn' : ''} ${partner ? 'partner' : ''} ${acted(i)}" style="--pc:${pColor(i)}" data-seat="${i}" ${pickable ? `data-h="${on(() => { if (ui.trade.to !== i) { pickPartner(i); render(); } })}"` : ''}>
     <div class="sh"><span class="dot"></span><b>${pName(i)}</b><span class="muted kind">${SEAT_LABEL[view.seats[i]]}${view.start_player === i ? ' · starts' : ''}</span><span class="spacer"></span><span class="best" title="Best event" data-best="${i}">${icon('spectators')}${p.best_score}</span></div>
     <div class="sm"><span class="coins" title="Coins" data-coins="${i}">${icon('coins')}${p.coins}</span><span class="ex">${extras(p)}</span><span class="spacer"></span><span class="ppills">${pills}</span></div>
     ${seatToks(i, 'xs')}${lastMoveLine(i)}
@@ -1465,6 +1513,11 @@ function spectateStage() {
     (own.length ? own : [f.action]).map((t) => `<div class="main">${esc(named(t))}</div>`).join('')}${others.map((t) => `<div class="aside">${esc(named(t))}</div>`).join('')}</div></div>`;
   const foot = `<div class="pb-foot"><span class="muted">Move ${i + 1} of ${total}</span><span class="speeds">${['slow', 'normal', 'fast'].map((k) =>
     `<button class="${speed === k ? 'on' : ''}" data-h="${on(() => setSpeed(k))}">${SPEED_LABEL[k]}</button>`).join('')}</span><button class="btn small" title="Jump to the end of the bots' moves" data-h="${on(skipPlayback)}">Skip <kbd>Space</kbd></button></div>`;
+  const deal = tradeScene(f);
+  if (deal) {
+    const rest = others.map((t) => `<div class="aside">${esc(named(t))}</div>`).join('');
+    return `<div class="stage trade" style="--pc:${pc}">${deal}${rest ? `<div class="asides">${rest}</div>` : ''}${foot}</div>`;
+  }
   return `<div class="stage spectate" style="--pc:${pc}">${caption}${spectateScene(f)}${foot}</div>`;
 }
 function spectateScene(f) {
@@ -1482,32 +1535,20 @@ function spectateScene(f) {
     return `<div class="showcase"><span class="pno">${b.program}</span><b>${esc(b.name)}</b><span class="bigscore">${icon('spectators')}${b.spectators}</span>${b.new_best ? '<span class="stamp yes">New best</span>' : ''}</div>`;
   }
   if (ks.includes('AuctionWon') || (ph === 'Acquiring' && !ks.includes('PhaseStarted'))) return acquiringStage(none);
-  if (ks.includes('TradeAccepted') || ks.includes('TradeRejected') || ph === 'Trading') return tradeScene(f);
   if (ph === 'Producing') return diceScene();
   if (ph === 'Closing') return closingStage(none);
   return '';
 }
+// The offer a move made or answered, if it was a trading move.
 function tradeScene(f) {
   const acc = f.events.find((e) => kind(e) === 'TradeAccepted');
-  let o = null;
-  let stamp = '';
-  if (acc) {
-    o = body(acc);
-    stamp = '<span class="stamp yes">Accepted</span>';
-  } else if (f.events.some((e) => kind(e) === 'TradeRejected') && playback.prevOffer) {
-    o = playback.prevOffer;
-    stamp = '<span class="stamp no">Rejected</span>';
+  const answered = (o, state, stamp) => `<div class="thead">${tradeChip(o.to)} ${state} ${isYou(o.from) ? 'your' : `${tradeName(o.from)}'s`} offer${stamp}</div>${dealPanels(o, state)}`;
+  if (acc) return answered(body(acc), 'accepted', '<span class="stamp yes">Traded</span>');
+  if (f.events.some((e) => kind(e) === 'TradeRejected') && playback.prevOffer) {
+    return answered(playback.prevOffer, 'rejected', '<span class="stamp no">No deal</span>');
   }
-  return o ? dealHtml(o, stamp) : offerScene();
-}
-// The offer waiting for an answer, if there is one.
-function offerScene() {
   const offer = phaseName(view.phase) === 'Trading' ? phaseBody(view.phase).offer : null;
-  return offer ? dealHtml(offer, `<span class="stamp wait">${youOr(offer.to)} to answer</span>`) : '';
-}
-function dealHtml(o, stamp) {
-  const t = o.terms;
-  return `<div class="deal big">${flow(o.from, o.to, t.give, t.give_coins)}${flow(o.to, o.from, t.receive, t.receive_coins)}</div>${stamp}`;
+  return offer ? `${offerHead(offer)}${dealPanels(offer)}` : '';
 }
 function diceScene() {
   const ph = phaseBody(view.phase);
