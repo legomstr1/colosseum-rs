@@ -192,7 +192,7 @@ export function startOnline(code, local) {
     const over = client && client.current_player() < 0;
     return o.names.map((n, i) => {
       if (over) return n;
-      if (!n) return o.standIn[i] ? `P${i + 1} · bot` : n; // a bot keeps the open seat warm
+      if (!n) return o.standIn[i] ? `${window.impresarioBotName(code, i)} · bot` : n; // a bot keeps the open seat warm
       if (o.standIn[i]) return `${n} · bot`;
       if (o.connected.length && !o.connected[i] && seats[i] === 'human') return `${n} · away`;
       return n;

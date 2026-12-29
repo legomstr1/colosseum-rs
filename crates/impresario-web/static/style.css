@@ -315,7 +315,7 @@ button.pcard:hover { border-color: var(--ink); box-shadow: 0 4px 0 var(--line-st
 .bigtoks { --tok: 40px; }
 
 /* ---------- bench ---------- */
-.bench { display: grid; grid-template-columns: minmax(0, 2.6fr) repeat(var(--o), minmax(0, 1fr)); gap: 12px; }
+.bench { display: grid; grid-template-columns: var(--cols); gap: 12px; }
 .seat { position: relative; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; border-top: 4px solid var(--pc); min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .seat.turn { box-shadow: 0 0 0 2.5px var(--pc); }
 .seat .sh { display: flex; align-items: center; gap: 7px; min-width: 0; }

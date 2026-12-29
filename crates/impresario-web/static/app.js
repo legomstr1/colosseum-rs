@@ -81,11 +81,36 @@ const kind = (a) => (typeof a === 'string' ? a : Object.keys(a)[0]);
 const body = (a) => (typeof a === 'string' ? {} : a[kind(a)]);
 const phaseName = (p) => (typeof p === 'string' ? p : Object.keys(p)[0]);
 const phaseBody = (p) => (typeof p === 'string' ? {} : p[phaseName(p)]);
-// Online games carry player names; otherwise seats are P1, P2...
-const pName = (i) => (view && view.online && view.online.names[i]) || `P${i + 1}`;
+// Bots get Roman names, drawn at random per game. They follow from the game's
+// code (online) or seed, so every browser, reload and replay shows the same.
+const ROMAN_NAMES = ['Agrippa', 'Albia', 'Antonia', 'Aquila', 'Atticus', 'Aurelia', 'Balbus', 'Brutus', 'Camilla', 'Cassius',
+  'Cato', 'Cicero', 'Claudia', 'Cornelia', 'Corvus', 'Crassus', 'Decimus', 'Drusilla', 'Fabius', 'Faustina',
+  'Felix', 'Flavia', 'Gaius', 'Galba', 'Gracchus', 'Hadrian', 'Horatia', 'Julia', 'Junius', 'Lavinia',
+  'Livia', 'Lucius', 'Marcella', 'Marius', 'Maximus', 'Nerva', 'Octavia', 'Otho', 'Plautus', 'Pompey',
+  'Portia', 'Priscus', 'Quintus', 'Regulus', 'Rufus', 'Sabina', 'Scipio', 'Seneca', 'Septimus', 'Servilia',
+  'Severus', 'Silvanus', 'Sulla', 'Tacitus', 'Tiberius', 'Titus', 'Tullia', 'Valeria', 'Varro', 'Virgil'];
+function botName(key, seat) {
+  let h = 2166136261;
+  for (const c of String(key)) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  // Draw without repeats: seat k takes the k-th name of a seeded shuffle.
+  const names = [...ROMAN_NAMES];
+  for (let k = 0; ; k++) {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) + 0x6d2b79f5 | 0;
+    const j = k + ((h ^ (h >>> 13)) >>> 0) % (names.length - k);
+    [names[k], names[j]] = [names[j], names[k]];
+    if (k === seat) return names[k];
+  }
+}
+window.impresarioBotName = botName;
+// Online games carry player names, and a seat without one is a bot's.
+// In local games human seats are P1, P2...
+function pName(i) {
+  if (!view || (!view.online && isHuman(i))) return `P${i + 1}`;
+  return view.online ? view.online.names[i] || botName(view.id, i) : botName(view.seed, i);
+}
 // Engine text calls players P1, P2...; `named` puts their names in instead
 // (without the "away" or "bot" note the bench shows).
-const named = (text) => text.replace(/\bP(\d+)\b/g, (m, k) => (view.online?.names[k - 1] || m).replace(/ · (bot|away)$/, ''));
+const named = (text) => text.replace(/\bP(\d+)\b/g, (m, k) => (k > n() ? m : pName(k - 1)).replace(/ · (bot|away)$/, ''));
 const pColor = (i) => `var(--p${i % 5})`;
 const rules = () => config.rules;
 const boardSize = () => rules().board.size;
@@ -362,7 +387,7 @@ function renderLobby(o) {
     const btns = [];
     let who;
     if (k !== 'human') {
-      who = `<span class="muted">${SEAT_LABEL[k] || k} bot</span>`;
+      who = `<b>${botName(o.code, i)}</b><span class="muted">${SEAT_LABEL[k] || k} bot</span>`;
       if (hosting) btns.push(small('Open to a player', () => o.setSeat(i, 'human')));
     } else if (name) {
       who = `<b>${esc(name)}</b><span class="muted">${[i === o.seat ? 'you' : '', i === o.host ? 'host' : '', here ? '' : 'away'].filter(Boolean).join(' · ')}</span>`;
@@ -411,7 +436,7 @@ function renderJoin() {
   const rows = o.seats.map((kind, i) => {
     const taken = o.names[i];
     let right;
-    if (kind !== 'human') right = `<span class="muted">${SEAT_LABEL[kind] || kind} bot</span>`;
+    if (kind !== 'human') right = `<span class="muted">${botName(o.code, i)} · ${SEAT_LABEL[kind] || kind} bot</span>`;
     else if (taken && o.connected[i]) right = `<span class="muted">${esc(taken)}</span>`;
     else if (taken) {
       right = `<span class="muted">${esc(taken)} (away${o.standIn[i] ? ', a bot is playing' : ''})</span>
@@ -840,7 +865,7 @@ function stageHtml() {
   else if (ph === 'Closing') inner = closingStage(take);
   // Anything this stage doesn't draw still gets a plain button.
   const rest = view.legal.filter((l) => !handled.has(kind(l.action)));
-  const extra = rest.length ? `<div class="st-foot">${rest.map((l) => `<button class="btn small" data-h="${on(() => act(l.action))}">${esc(l.text)}</button>`).join('')}</div>` : '';
+  const extra = rest.length ? `<div class="st-foot">${rest.map((l) => `<button class="btn small" data-h="${on(() => act(l.action))}">${esc(named(l.text))}</button>`).join('')}</div>` : '';
   return `<div class="stage ${cls}" style="--pc:${pc}">${inner}${extra}</div>`;
 }
 
@@ -1080,23 +1105,25 @@ function producingStage(take) {
   // Once every die is used they only take room from the programs.
   const dice = ph.rolled && !ph.used.every(Boolean) ? `<div class="dicepair">${ph.dice.map((f, i) => (i ? `${ph.dice.length === 2 ? `<button class="link ${die === 'both' && !ui.medal ? 'on' : ''}" ${both ? `data-h="${on(() => { ui.die = 'both'; ui.medal = false; ui.noble = null; drawRing(); })}"` : 'disabled'} title="Both dice on one noble">+</button>` : ''}` : '') + dieBtn(f, i)).join('')}</div>` : '';
   // Medals to spend on the event (each adds spectators). Unspent medals are
-  // worth nothing after the last round, so there the count starts at all of them.
+  // worth nothing after the last round, so there all of them always count.
   const medalValues = [...new Set(produce.map((l) => body(l.action).medals))].sort((a, b) => a - b);
   const lastRound = view.round >= view.num_rounds;
-  if (!medalValues.includes(ui.medals)) ui.medals = (lastRound ? medalValues.at(-1) : medalValues[0]) ?? 0;
+  if (!medalValues.includes(ui.medals)) ui.medals = medalValues[0] ?? 0;
+  const spend = lastRound ? medalValues.at(-1) : ui.medals;
   // Produced programs stay here: an event can be produced again.
   const cards = view.players[mine].programs.map((pr) => {
     const ev = event(pr.id);
     const options = produce.filter((l) => body(l.action).program === pr.id);
-    const l = options.find((x) => body(x.action).medals === ui.medals) || options[0];
+    const l = options.find((x) => body(x.action).medals === spend) || options[0];
     const missing = missingFor(ev, view.players[mine].assets);
     const inner = `<span class="pt"><span class="pno sm">${ev.id}</span>${arenaIcon(ev)}<b>${esc(ev.name)}</b></span>
       ${falloff(ev, missing <= ev.penalty_scores.length ? missing : null)}${needRow(ev, view.players[mine].assets, 'sm')}
       ${l ? `<span class="pscore">${icon('spectators')}${spectatorsIn(l.text)}</span>` : ''}`;
-    return l ? `<button class="pcard" title="${esc(l.text)}" data-h="${on(() => act(l.action))}">${inner}</button>` : `<div class="pcard off">${inner}</div>`;
+    return l ? `<button class="pcard" title="${esc(named(l.text))}" data-h="${on(() => act(l.action))}">${inner}</button>` : `<div class="pcard off">${inner}</div>`;
   }).join('');
-  const medalPick = medalValues.length > 1 ? `<span class="medalpick">${icon('medal')}${stepperPlain(medalValues)}</span>${
-    lastRound && ui.medals < medalValues.at(-1) ? '<span class="muted">Unspent medals are lost</span>' : ''}` : '';
+  const medalPick = medalValues.length < 2 ? ''
+    : lastRound ? `<span class="medalpick">${icon('medal')}<b>${spend}</b></span><span class="muted">${spend === 1 ? 'Your medal is' : 'All your medals are'} counted in the scores</span>`
+      : `<span class="medalpick">${icon('medal')}${stepperPlain(medalValues)}</span>`;
   const tools = [
     medalMoves.length ? `<button class="btn small ${ui.medal ? 'primary' : ''}" title="Spend a medal to move a noble" data-h="${on(() => { ui.medal = !ui.medal; ui.noble = null; drawRing(); })}">${icon('medal')} move</button>` : '',
     medalPick,
@@ -1121,7 +1148,7 @@ function closingStage(take) {
   const top = Math.max(1, results[0][1]);
   const podium = `<div class="podium">${results.map(([i, s]) => `<div class="step" style="--pc:${pColor(i)};--h:${s / top}">
     <span class="who">${youOr(i)}</span><span class="bar">${ph.podium_winner === i ? icon('podium') : ''}<b>${s || '–'}</b></span></div>`).join('')}</div>`;
-  const pick = (list) => `<span class="toks bigtoks">${list.map((l) => `<button class="tokbtn" title="${esc(l.text)}" data-h="${on(() => act(l.action))}">${tok(body(l.action).asset)}</button>`).join('')}</span>`;
+  const pick = (list) => `<span class="toks bigtoks">${list.map((l) => `<button class="tokbtn" title="${esc(named(l.text))}" data-h="${on(() => act(l.action))}">${tok(body(l.action).asset)}</button>`).join('')}</span>`;
   return `${podium}
     ${discards.length ? `<div class="st-row"><span class="muted">Discard one</span>${pick(discards)}</div>` : ''}
     ${requests.length ? `<div class="st-row"><span class="who-chip" style="--pc:${pColor(ph.podium_winner)}">${pName(ph.podium_winner)}</span><span class="muted">gives you one</span>${pick(requests)}</div>` : ''}`;
@@ -1154,7 +1181,7 @@ function programRow(pr, owner) {
 function anytimeButtons() {
   if (!view.human_to_act) return '';
   const ex = legalOf('ExchangeMedalForCoins', 'ExchangeSpecialEventForMedal');
-  return ex.length ? `<span class="anytime">${ex.map((l) => `<button class="btn small" title="${esc(l.text)}" data-h="${on(() => act(l.action))}">${
+  return ex.length ? `<span class="anytime">${ex.map((l) => `<button class="btn small" title="${esc(named(l.text))}" data-h="${on(() => act(l.action))}">${
     kind(l.action) === 'ExchangeMedalForCoins' ? `${icon('medal')}→${icon('coins')}` : `${icon('SpecialEvent')}→${icon('medal')}`}</button>`).join('')}</span>` : '';
 }
 function mySeat(i) {
@@ -1180,8 +1207,9 @@ function oppSeat(i) {
 }
 function bench() {
   const mine = me();
-  const others = view.players.map((p) => p.id).filter((i) => i !== mine);
-  return `<div class="bench" style="--o:${others.length}">${mySeat(mine)}${others.map(oppSeat).join('')}</div>`;
+  const seats = view.players.map((p) => p.id); // in player order, mine wider
+  const cols = seats.map((i) => `minmax(0, ${i === mine ? 2.6 : 1}fr)`).join(' ');
+  return `<div class="bench" style="--cols:${cols}">${seats.map((i) => (i === mine ? mySeat(i) : oppSeat(i))).join('')}</div>`;
 }
 
 // ---------- programs for sale ----------
@@ -1194,7 +1222,7 @@ function programsModal() {
       <span class="t">${esc(ev.name)}${arenaIcon(ev)}</span>${falloff(ev)}
       <span class="hold">hold <b>${matched(ev, mine.assets)}</b>/${ev.requirements.length}</span>${needRow(ev, mine.assets, 'sm')}`;
     return l
-      ? `<button class="plist-row" title="${esc(l.text)}" data-h="${on(() => act(l.action))}">${inner}</button>`
+      ? `<button class="plist-row" title="${esc(named(l.text))}" data-h="${on(() => act(l.action))}">${inner}</button>`
       : `<div class="plist-row ${ev.cost > mine.coins ? 'dim' : ''}">${inner}</div>`;
   }).join('');
   return `<div class="modal" data-h="${on(togglePrograms)}"><div class="panel" data-stop>
