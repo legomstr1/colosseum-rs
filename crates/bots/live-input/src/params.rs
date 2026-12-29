@@ -127,6 +127,12 @@ pub struct Params {
     /// Before the final round, producing a program for the first time is
     /// worth its lasting bonus times this many spectators now.
     pub fresh_program_weight: f64,
+    /// Before the final round, a show also counts what its closing discard
+    /// does to our hand: spectators per point of hand value.
+    pub show_token_weight: f64,
+    /// The same for the podium it may win and the token that last place takes
+    /// from the leader.
+    pub show_place_weight: f64,
 }
 
 impl Default for Params {
@@ -181,6 +187,8 @@ impl Default for Params {
             coin_final: 0.03,
             dice_medal_weight: 100.0,
             fresh_program_weight: 2.0,
+            show_token_weight: 2.0,
+            show_place_weight: 2.0,
         }
     }
 }
