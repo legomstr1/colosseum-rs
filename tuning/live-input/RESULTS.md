@@ -71,3 +71,18 @@ live-input and tuned-2; standard error is about 1.8 points.
 
 Nearly all of the gain comes from stars. The other two fix visible mistakes
 and are within noise on their own.
+
+Then, from game 3 (a bot with a complete event took three spare Lions for a
+Ship in round 5):
+- `final_spare_weight` 0.05: spares count for almost nothing in the final
+  round's trading.
+- A swap that is only "fair by scarcity" must also gain the bot something, and
+  is refused in the final round.
+
+| Variant | Win %, bot field (n=1200) | Win %, human-like field (n=1000) |
+|---|---|---|
+| before | 20.6% | 28.9% |
+| after | 21.4% | 28.7% |
+
+Both within noise (standard error 1.2 and 1.4): this fixes a visible mistake,
+not strength.

@@ -86,6 +86,9 @@ pub(crate) struct Ctx<'p> {
     pool: [f64; Asset::COUNT],
     rival_need: [f64; Asset::COUNT],
     rounds_left: f64,
+    /// Weight of a spare token: in the final round's trading nothing is left
+    /// to do with one but trade it on.
+    spare_weight: f64,
     committed: bool,
     owned: Option<u8>,
     for_sale: Vec<(u8, f64)>,
@@ -155,9 +158,11 @@ impl<'p> Ctx<'p> {
         let before_producing =
             matches!(game.phase(), Phase::Investing { .. } | Phase::Acquiring(_) | Phase::Trading { .. });
         let rounds_left = rounds_to_go as f64 + if before_producing { 1.0 } else { 0.0 };
+        let last_trades = last_round(game) && matches!(game.phase(), Phase::Trading { .. });
+        let spare_weight = if last_trades { p.final_spare_weight } else { p.spare_weight };
         let owned = owned_top(game, me, &tops);
         let for_sale = available.iter().copied().filter(|(id, _)| game.programs_for_sale().contains(id)).collect();
-        Ctx { p, me, tops, w, pool, rival_need, rounds_left, committed: game.round() >= p.commit_round, owned, for_sale }
+        Ctx { p, me, tops, w, pool, rival_need, rounds_left, spare_weight, committed: game.round() >= p.commit_round, owned, for_sale }
     }
 
     fn expected_points(&self, def: &EventDef, assets: &Assets) -> f64 {
@@ -221,7 +226,7 @@ pub(crate) fn plan_value(ctx: &Ctx, game: &Game, assets: &Assets) -> f64 {
     }
     for (a, n) in assets.iter() {
         let spare = n.saturating_sub(want.count(a));
-        value += p.spare_weight * spare as f64 * ctx.w[a.index()];
+        value += ctx.spare_weight * spare as f64 * ctx.w[a.index()];
     }
     value
 }
@@ -807,7 +812,11 @@ impl Core {
         let fair = weigh(&t.give) - weigh(&t.receive);
         let swap = t.give_coins == 0 && t.receive_coins == 0;
         let need = if swap { p.accept_gain } else { p.accept_money_gain };
-        if gain >= need || (swap && gain >= -0.2 && fair >= 0.0) {
+        // A smaller gain will do for a swap that is fair by scarcity, except in
+        // the final round, when spares can't become points. A swap that gains
+        // us nothing only helps the proposer.
+        let fair_swap = swap && !last_round(game) && gain > 0.0 && fair >= 0.0;
+        if gain >= need || fair_swap {
             return Action::AcceptTrade;
         }
         // Close but not enough: ask the proposer to add coins, once per

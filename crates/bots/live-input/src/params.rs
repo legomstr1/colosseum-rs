@@ -17,6 +17,8 @@ pub struct Params {
     pub side_weight: f64,
     /// Weight of each spare token (times its scarcity).
     pub spare_weight: f64,
+    /// The same during the final round's trading, when spares score nothing.
+    pub final_spare_weight: f64,
     /// Useful tokens a round we expect to gain from auctions and trades.
     pub fill_per_round: f64,
     /// Chance a top event survives when a rival who buys first wants it.
@@ -107,6 +109,7 @@ impl Default for Params {
             uncommitted_weight: 0.5,
             side_weight: 1.0,
             spare_weight: 0.5,
+            final_spare_weight: 0.05,
             fill_per_round: 0.4,
             rival_take: 0.4,
             plan: "LTEE".into(),
