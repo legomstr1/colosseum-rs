@@ -154,3 +154,22 @@ left out):
 | no overpay check | 30.3% | 41.0% |
 
 The two price schemes are within noise of each other.
+
+Then `coin_worth` stopped looking only at the partner's likely final event: until
+the final round, a token also fills a gap when a program the partner owns and can
+produce needs it. In game 5SBMQT a bot asked for a Horse and 9 coins for a
+Gladiator from a player whose Race of Janus was complete with two Horses.
+
+900 games per row, same seeds; standard error about 1.5. The rough people take
+40% of the offers the bot would take, make half its offers and never counter
+(a new stand-in, so don't compare with the human-like field above).
+
+| Variant | Win %, core/tuned-2/house field | Win %, rough people and core field |
+|---|---|---|
+| final event only | 29.2% | 35.9% |
+| owned programs too | 27.2% | 32.8% |
+| bidding on batches worth 5+ instead of 8+ (`big_batch_gain=5`) | 26.4% | 33.3% |
+| the same, 4 coins over the minimum (`big_batch_premium=4`) | 24.7% | 30.4% |
+
+The price change may cost 2 to 3 points; it is for how offers look to people.
+Bidding more in auctions doesn't help.
