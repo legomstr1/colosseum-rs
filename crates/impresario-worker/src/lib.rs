@@ -15,6 +15,7 @@
 //! and relays accepted ones to every browser. Browsers run the engine
 //! themselves, and the one on bot duty sends the bots' moves.
 
+use impresario_engine::rng::seat_order;
 use impresario_engine::{Action, Game, GameConfig};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
@@ -67,6 +68,18 @@ struct Meta {
     /// are already being played.
     #[serde(default)]
     lobby: bool,
+    /// Shuffle the seats when the host starts the game. Off for games made
+    /// before this existed.
+    #[serde(default)]
+    shuffle: bool,
+}
+
+/// What changes when the host starts the game, stored in one write.
+#[derive(Serialize)]
+struct Started<'a> {
+    meta: &'a Meta,
+    claims: &'a [Option<Claim>],
+    stand_in: &'a [bool],
 }
 
 /// What a new game's object is set up with.
@@ -134,6 +147,10 @@ enum ClientMsg {
     RemoveSeat {
         seat: usize,
     },
+    /// Waiting room, host only: whether starting shuffles the seats.
+    SetShuffle {
+        on: bool,
+    },
     /// Waiting room, host only: begin play. A bot plays each open seat
     /// until someone takes it.
     Start {},
@@ -159,6 +176,7 @@ enum ServerMsg<'a> {
         names: Vec<String>,
         connected: Vec<bool>,
         host: Option<usize>,
+        shuffle: bool,
         you: You,
     },
     Seats {
@@ -349,7 +367,7 @@ async fn games(mut req: Request, env: Env) -> Result<Response> {
         }
         let code = game_code();
         let claims = vec![None; body.seats.len()];
-        if create_room(&env, &code, body.seats, claims).await.is_err() {
+        if create_room(&env, &code, body.seats, claims, true).await.is_err() {
             return json_error(500, "couldn't create the game");
         }
         return Response::from_json(&serde_json::json!({ "code": code }));
@@ -373,6 +391,7 @@ async fn create_room(
     code: &str,
     seats: Vec<String>,
     claims: Vec<Option<Claim>>,
+    shuffle: bool,
 ) -> Result<()> {
     let init = Init {
         meta: Meta {
@@ -382,6 +401,7 @@ async fn create_room(
             code: code.to_string(),
             started: now(),
             lobby: true,
+            shuffle,
         },
         claims,
     };
@@ -506,8 +526,8 @@ impl Loaded {
             .collect()
     }
 
-    /// Seats for the same group's next game. Everyone keeps their seat and
-    /// token; `asker` counts as seated longest, which makes them the host.
+    /// Claims for the same group's next game's waiting room. Everyone keeps
+    /// their seat (until it starts, if it shuffles) and token; `asker` counts as seated longest, which makes them the host.
     fn next_claims(&self, asker: usize, now: f64) -> Vec<Option<Claim>> {
         self.claims
             .iter()
@@ -519,6 +539,20 @@ impl Loaded {
                 })
             })
             .collect()
+    }
+
+    /// Puts everyone, bots included, in a random seat. Returns the new seat
+    /// of each old one. Seat tokens move along with their players.
+    fn shuffle_seats(&mut self) -> Vec<usize> {
+        let order = seat_order(self.meta.seats.len(), self.meta.seed);
+        self.meta.seats = order.iter().map(|&s| self.meta.seats[s].clone()).collect();
+        self.claims = order.iter().map(|&s| self.claims[s].clone()).collect();
+        self.stand_in = order.iter().map(|&s| self.stand_in[s]).collect();
+        let mut moved = vec![0; order.len()];
+        for (new, &old) in order.iter().enumerate() {
+            moved[old] = new;
+        }
+        moved
     }
 
     /// Applies a host's change to the waiting room's seats.
@@ -656,6 +690,7 @@ impl DurableObject for GameRoom {
             Ok(ClientMsg::RemoveSeat { seat }) => {
                 self.edit_seats(&ws, SeatEdit::Remove(seat)).await
             }
+            Ok(ClientMsg::SetShuffle { on }) => self.set_shuffle(&ws, on).await,
             Ok(ClientMsg::Start {}) => self.start(&ws).await,
             Ok(ClientMsg::Again {}) => self.again(&ws).await,
             Err(e) => send(&ws, &error(&format!("bad message: {e}"))),
@@ -851,9 +886,11 @@ impl GameRoom {
                 .collect()
         });
         let again = storage.get("again").await?;
+        let shuffle = storage.get("shuffle").await?.unwrap_or(true);
         self.install(Loaded {
             meta: Meta {
                 lobby: false,
+                shuffle,
                 seats,
                 seed: row.seed as u64,
                 code: code.to_string(),
@@ -877,7 +914,7 @@ impl GameRoom {
     }
 
     async fn try_archive(&self) -> Result<()> {
-        let (values, code, claims) = {
+        let (values, code, claims, shuffle) = {
             let guard = self.loaded.borrow();
             let Some(l) = guard.as_ref() else {
                 return Ok(());
@@ -905,7 +942,7 @@ impl GameRoom {
                 JsValue::from_f64(l.game.history().len() as f64),
                 JsValue::from_str(&serde_json::to_string(l.game.history())?),
             ];
-            (values, code, l.claims.clone())
+            (values, code, l.claims.clone(), l.meta.shuffle)
         };
         self.env
             .d1("DB")?
@@ -922,6 +959,7 @@ impl GameRoom {
         storage.delete_all().await?;
         storage.put("archived", &code).await?;
         storage.put("claims", &claims).await?;
+        storage.put("shuffle", shuffle).await?;
         let again = {
             let mut guard = self.loaded.borrow_mut();
             guard.as_mut().and_then(|l| {
@@ -1148,16 +1186,30 @@ impl GameRoom {
         self.save_lobby().await
     }
 
+    async fn set_shuffle(&self, ws: &WebSocket, on: bool) -> Result<()> {
+        if let Some(e) = self.host_error(ws) {
+            return send(ws, &error(e));
+        }
+        if let Some(l) = self.loaded.borrow_mut().as_mut() {
+            l.meta.shuffle = on;
+        }
+        self.save_lobby().await
+    }
+
     async fn start(&self, ws: &WebSocket) -> Result<()> {
         if let Some(e) = self.host_error(ws) {
             return send(ws, &error(e));
         }
-        let (meta, stand_in) = {
+        let (meta, claims, stand_in) = {
             let mut guard = self.loaded.borrow_mut();
             let l = guard.as_mut().expect("loaded");
-            let connected = self.connected(l.meta.seats.len(), None);
             // The seat count may have changed since the game was set up.
             l.game = new_game(&l.meta)?;
+            if l.meta.shuffle {
+                let moved = l.shuffle_seats();
+                self.reseat(|s| Some(moved[s]))?;
+            }
+            let connected = self.connected(l.meta.seats.len(), None);
             l.meta.lobby = false;
             l.meta.started = now();
             l.stand_in = l
@@ -1168,11 +1220,17 @@ impl GameRoom {
                 .zip(&connected)
                 .map(|((k, c), here)| k == HUMAN && (c.is_none() || !here))
                 .collect();
-            (l.meta.clone(), l.stand_in.clone())
+            (l.meta.clone(), l.claims.clone(), l.stand_in.clone())
         };
-        let storage = self.state.storage();
-        storage.put("stand_in", &stand_in).await?;
-        storage.put("meta", &meta).await?;
+        // One write: seats and claims must never be stored out of step.
+        self.state
+            .storage()
+            .put_multiple(Started {
+                meta: &meta,
+                claims: &claims,
+                stand_in: &stand_in,
+            })
+            .await?;
         {
             let guard = self.loaded.borrow();
             let l = guard.as_ref().expect("loaded");
@@ -1201,7 +1259,7 @@ impl GameRoom {
         let Some(seat) = attachment(ws).seat else {
             return send(ws, &error("only its players can start the next game"));
         };
-        let (seats, claims, name) = {
+        let (seats, claims, shuffle, name) = {
             let guard = self.loaded.borrow();
             let l = guard.as_ref().expect("loaded");
             if let Some(again) = &l.again {
@@ -1214,6 +1272,7 @@ impl GameRoom {
             (
                 l.played_seats(),
                 l.next_claims(seat, now()),
+                l.meta.shuffle,
                 name.unwrap_or_default(),
             )
         };
@@ -1225,7 +1284,7 @@ impl GameRoom {
             code: game_code(),
             name,
         };
-        let made = create_room(&self.env, &again.code, seats, claims).await;
+        let made = create_room(&self.env, &again.code, seats, claims, shuffle).await;
         self.making_again.set(false);
         if let Err(e) = made {
             console_error!("couldn't set up the next game: {e}");
@@ -1255,6 +1314,7 @@ impl GameRoom {
                 names: Self::names(l),
                 connected: connected.clone(),
                 host: l.host(&connected),
+                shuffle: l.meta.shuffle,
                 you: l.you(a.seat),
             };
             let _ = send(&w, &msg);
@@ -1414,6 +1474,7 @@ mod tests {
             code: "ABC123".into(),
             started: 0.0,
             lobby: true,
+            shuffle: true,
         };
         Loaded {
             game: new_game(&meta).unwrap(),
@@ -1475,6 +1536,25 @@ mod tests {
     }
 
     #[test]
+    fn shuffling_moves_players_with_their_seats() {
+        let mut firsts = std::collections::HashSet::new();
+        for seed in 0..50 {
+            let mut l = lobby(&[HUMAN, BOT_KINDS[0], HUMAN, HUMAN]);
+            l.meta.seed = seed;
+            l.claims = vec![claim("Ann", 1.0), None, claim("Bo", 2.0), None];
+            l.stand_in[3] = true;
+            let moved = l.shuffle_seats();
+            assert_eq!(l.held_seat(Some("Ann")), Some(moved[0]));
+            assert_eq!(l.held_seat(Some("Bo")), Some(moved[2]));
+            assert_eq!(l.meta.seats[moved[1]], BOT_KINDS[0]);
+            assert_eq!(l.meta.seats.iter().filter(|k| *k == HUMAN).count(), 3);
+            assert!(l.stand_in[moved[3]]);
+            firsts.insert(moved.iter().position(|&s| s == 0));
+        }
+        assert_eq!(firsts.len(), 4, "anyone can go first");
+    }
+
+    #[test]
     fn empty_tokens_hold_no_seat() {
         let mut l = lobby(&[HUMAN, HUMAN, HUMAN]);
         l.claims[1] = Some(Claim {
@@ -1490,7 +1570,7 @@ mod tests {
     fn games_from_before_the_waiting_room_are_already_playing() {
         let meta: Meta =
             serde_json::from_str(r#"{"seats":["human"],"seed":1,"code":"A","started":0}"#).unwrap();
-        assert!(!meta.lobby);
+        assert!(!meta.lobby && !meta.shuffle);
         let c: Claim = serde_json::from_str(r#"{"name":"Ann","token":"t"}"#).unwrap();
         assert_eq!(c.since, 0.0);
     }

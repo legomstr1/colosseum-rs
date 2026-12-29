@@ -51,10 +51,10 @@ Play remotely with a few friends at `impresario.arc5.io`, on Cloudflare's free t
 - **Client → server:**
   - `{"join": {"name"?, "seat"?, "token"?}}`: a token that holds a seat gets it back. Otherwise `seat` claims an open human seat, and no seat makes you a spectator. Sending `join` again on the same socket is how a spectator takes a seat.
   - `{"action": {"index", "action", "bot"?}}`: `bot` marks a move sent for a bot, which the server drops without an error when it comes too late.
-  - Waiting room only: `{"stand": {}}` gives up your seat, and `join` with another open `seat` moves you there. From the host only: `{"addseat": {}}`, `{"setseat": {"seat", "kind"}}`, `{"removeseat": {"seat"}}` and `{"start": {}}`.
+  - Waiting room only: `{"stand": {}}` gives up your seat, and `join` with another open `seat` moves you there. From the host only: `{"addseat": {}}`, `{"setseat": {"seat", "kind"}}`, `{"removeseat": {"seat"}}`, `{"setshuffle": {"on"}}` and `{"start": {}}`.
   - Finished games, seated players only: `{"again": {}}` opens the group's next game.
 - **Server → client:**
-  - `{"lobby": {"seats", "names", "connected", "host", "you"}}`: the waiting room, sent on every change to it instead of `hello` and `seats`. Seats can be renumbered, so `you.seat` counts each time. When the host starts, everyone gets `hello`.
+  - `{"lobby": {"seats", "names", "connected", "host", "shuffle", "you"}}`: the waiting room, sent on every change to it instead of `hello` and `seats`. Seats can be renumbered, so `you.seat` counts each time. When the host starts, everyone gets `hello`.
   - `{"hello": {"seats", "seed", "history", "names", "you": {"seat", "token"}, "again"}}`; `again` is null until a finished game has a next one.
   - `{"again": {"code", "name"}}`: the next game and who asked for it, sent to everyone. Later askers get the same one.
   - `{"applied": {"index", "action"}}`: sent to everyone, the sender included.
@@ -88,9 +88,10 @@ Play remotely with a few friends at `impresario.arc5.io`, on Cloudflare's free t
 - **Waiting room** (`Meta.lobby`): a new game has the fewest seats, all open, with the creator in the first. Nobody can move until the host starts.
   - The host is the connected player who has been seated longest, so hosting passes on if the creator leaves and comes back when they return.
   - The host adds and removes seats, and switches each between open and live-input. Seats with someone connected can't be changed.
+  - **Shuffle seats** (`Meta.shuffle`, on for new games, host's checkbox): the start puts everyone, bots included, in a random seat (`shuffle_seats`), because earlier seats win more. Claims, tokens and sockets move with their players, so the stored seats are the ones played.
   - At the start, `stand_in` is set for every open seat and every seat whose player isn't connected: a bot plays it until someone takes it or comes back. A seat nobody ever takes is archived as live-input.
   - Games stored before the waiting room existed have no `lobby` field and load as already started.
-- **Play again:** when a game ends, the first player to press it gets a new game in its waiting room, and hosts it. Everyone keeps their seat, bots included, and a seat nobody took stays a bot's.
+- **Play again:** when a game ends, the first player to press it gets a new game in its waiting room, and hosts it. The waiting room has everyone in the seat they just had, bots included, and a seat nobody took stays a bot's. The shuffle setting carries over too, so by default the seats are shuffled again at the start.
   - The seat tokens carry over: `online.js` stores this game's token under the new code, so each player lands in their own seat. The others get a **Join** button on the final scores, and show as away until they press it.
   - The host can free or remove the seat of someone who doesn't come.
 - **Join:** open the link, enter a name (remembered in localStorage), pick an open human seat. Joining by code from the menu takes the first open seat. The name can be changed in the waiting room. The server issues a random 128-bit seat token, stored in localStorage under the game code.
@@ -114,7 +115,7 @@ Finished games go to D1 for later analysis. There is no page or API for browsing
   - A tested 3-player game took 5.3 KB of history, so a 500 MB database holds roughly 50–90k games.
 - **Archive flow** (`GameRoom::try_archive`):
   - When a move ends the game, the object `INSERT OR REPLACE`s the row.
-  - Only after that write succeeds does it delete its alarm and all its storage, keeping just `archived = <code>`, `claims` (so its players can still play again) and `again`.
+  - Only after that write succeeds does it delete its alarm and all its storage, keeping just `archived = <code>`, `claims` and `shuffle` (so its players can still play again) and `again`.
   - If the write fails, storage stays, and the next `load` of that finished game retries.
   - Opening the code later (a reload, an old invite link) loads the game back from D1 as read-only. Its players' browsers keep their seats, everyone else joins as a spectator, and the page goes straight to watching the final board.
 - **Getting data out:**
