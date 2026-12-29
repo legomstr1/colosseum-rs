@@ -101,7 +101,6 @@ function botName(key, seat) {
     if (k === seat) return names[k];
   }
 }
-window.impresarioBotName = botName;
 // Online games carry player names, and a seat without one is a bot's.
 // In local games human seats are P1, P2...
 function pName(i) {
@@ -109,8 +108,15 @@ function pName(i) {
   return view.online ? view.online.names[i] || botName(view.id, i) : botName(view.seed, i);
 }
 // Engine text calls players P1, P2...; `named` puts their names in instead
-// (without the "away" or "bot" note the bench shows).
-const named = (text) => text.replace(/\bP(\d+)\b/g, (m, k) => (k > n() ? m : pName(k - 1)).replace(/ · (bot|away)$/, ''));
+// (without the "away" note the bench shows).
+const named = (text) => text.replace(/\bP(\d+)\b/g, (m, k) => (k > n() ? m : pName(k - 1)).replace(/ · away$/, ''));
+// The faint text after a seat's name. Online, every seat a bot is playing is
+// "CPU", a human seat it stands in for included; locally the kind of bot shows.
+function seatLabel(i) {
+  if (!view.online) return SEAT_LABEL[view.seats[i]];
+  const standIn = !view.game_over && window.impresarioOnline?.standIn[i];
+  return !isHuman(i) || !view.online.names[i] || standIn ? 'CPU' : SEAT_LABEL.human;
+}
 const pColor = (i) => `var(--p${i % 5})`;
 const rules = () => config.rules;
 const boardSize = () => rules().board.size;
@@ -995,7 +1001,7 @@ function pickPartner(i) {
 // Stepping through past moves shows every player by name, whoever was to act.
 const isYou = (i) => !view.replay && youOr(i) === 'You';
 // The name to use in a sentence: no "away" note, escaped.
-const tradeName = (i, you = 'You') => (isYou(i) ? you : esc(pName(i).replace(/ · (bot|away)$/, '')));
+const tradeName = (i, you = 'You') => (isYou(i) ? you : esc(pName(i).replace(/ · away$/, '')));
 const tradeChip = (i, you) => `<span class="who-chip" style="--pc:${pColor(i)}"><span class="nm">${tradeName(i, you)}</span></span>`;
 // Whose turn it is to trade, in order.
 function orderStrip() {
@@ -1156,7 +1162,7 @@ function closingStage(take) {
 
 function gameOverInner() {
   const rows = view.ranking.map((i, k) => `<div class="rank"><b>${k + 1}.</b><span class="dot" style="--pc:${pColor(i)}"></span>${youOr(i)}
-    <span class="muted">${SEAT_LABEL[view.seats[i]]}</span><span class="score">${icon('spectators')}${view.players[i].best_score}</span></div>`).join('');
+    <span class="muted">${seatLabel(i)}</span><span class="score">${icon('spectators')}${view.players[i].best_score}</span></div>`).join('');
   return `<div class="card" style="min-width:300px"><h3>Final ranking</h3>${rows}<div class="btns" style="margin-top:12px"><button class="btn primary" data-h="${on(newGame)}">New game</button></div></div>`;
 }
 
@@ -1200,7 +1206,7 @@ function oppSeat(i) {
   const pickable = ui.trade && !ui.trade.counter;
   const pills = p.programs.map((pr) => { const ev = event(pr.id); return `<span class="ppill ${pr.produced ? 'done' : ''}" data-prog="${pr.id}" title="${ev.id} · ${esc(ev.name)}"><span class="pno xs">${ev.id}</span>${pr.produced ? CHECK : arenaIcon(ev)}</span>`; }).join('');
   return `<div class="seat opp ${view.current_player === i ? 'turn' : ''} ${partner ? 'partner' : ''} ${acted(i)}" style="--pc:${pColor(i)}" data-seat="${i}" ${pickable ? `data-h="${on(() => { if (ui.trade.to !== i) { pickPartner(i); render(); } })}"` : ''}>
-    <div class="sh"><span class="dot"></span><b>${pName(i)}</b><span class="muted kind">${SEAT_LABEL[view.seats[i]]}${view.start_player === i ? ' · starts' : ''}</span><span class="spacer"></span><span class="best" title="Best event" data-best="${i}">${icon('spectators')}${p.best_score}</span></div>
+    <div class="sh"><span class="dot"></span><b>${pName(i)}</b><span class="muted kind">${seatLabel(i)}${view.start_player === i ? ' · starts' : ''}</span><span class="spacer"></span><span class="best" title="Best event" data-best="${i}">${icon('spectators')}${p.best_score}</span></div>
     <div class="sm"><span class="coins" title="Coins" data-coins="${i}">${icon('coins')}${p.coins}</span><span class="ex">${extras(p)}</span><span class="spacer"></span><span class="ppills">${pills}</span></div>
     ${seatToks(i, 'xs')}${lastMoveLine(i)}
     <div class="pop">${[...p.programs].sort((a, b) => a.produced - b.produced).map((pr) => programRow(pr, i)).join('')}</div></div>`;
