@@ -10,7 +10,7 @@
 //! [`Api`] takes them as plain functions.
 
 use impresario_engine::agent::Agent;
-use impresario_engine::{Action, DieFace, Game, GameConfig, GameEvent, Phase, PlayerId};
+use impresario_engine::{Action, DieFace, Game, GameConfig, GameEvent, Phase, PlayerId, ScoreBreakdown};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -61,12 +61,25 @@ pub struct LogEntry {
     /// The dice of a roll, so the page can draw each player's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub roll: Option<Roll>,
+    /// An event that beat its player's best, so the page can show where
+    /// each final score came from.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub best: Option<BestEvent>,
 }
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Roll {
     pub player: PlayerId,
     pub dice: Vec<DieFace>,
+}
+
+/// A player's new best event. Their last one is their final score.
+#[derive(Clone, Debug, Serialize)]
+pub struct BestEvent {
+    pub player: PlayerId,
+    pub program: u8,
+    pub spectators: u32,
+    pub breakdown: ScoreBreakdown,
 }
 
 fn event_entry(n: usize, round: u32, e: &GameEvent) -> LogEntry {
@@ -77,12 +90,29 @@ fn event_entry(n: usize, round: u32, e: &GameEvent) -> LogEntry {
         }),
         _ => None,
     };
+    let best = match e {
+        GameEvent::EventProduced {
+            player,
+            program,
+            spectators,
+            breakdown,
+            new_best: true,
+            ..
+        } => Some(BestEvent {
+            player: *player,
+            program: *program,
+            spectators: *spectators,
+            breakdown: breakdown.clone(),
+        }),
+        _ => None,
+    };
     LogEntry {
         n,
         round,
         kind: event_kind(e),
         text: e.to_string(),
         roll,
+        best,
     }
 }
 
@@ -93,6 +123,7 @@ fn new_game_entry(seed: u64) -> LogEntry {
         kind: "round",
         text: format!("New game, seed {seed}"),
         roll: None,
+        best: None,
     }
 }
 
@@ -802,5 +833,35 @@ mod tests {
         let path = format!("/api/games/{}/step?step=99999", v["id"].as_str().unwrap());
         let (_, body) = api.route("GET", &path, "");
         assert_eq!(rolls(&serde_json::from_str(&body).unwrap()), live);
+    }
+
+    /// Each player's last `best` entry adds up to their final score, live and
+    /// when stepping through, so the page can break the score down.
+    #[test]
+    fn log_carries_what_final_scores_are_made_of() {
+        fn bot(_: SeatKind, seed: u64) -> Option<Bot> {
+            Some(Box::new(GreedyAgent::new(seed)))
+        }
+        let mut api = Api::new(GameConfig::embedded(), vec![SeatKind::Greedy], bot, || 7);
+        let (status, body) = api.route(
+            "POST",
+            "/api/games",
+            r#"{"seats":["greedy","greedy","greedy"]}"#,
+        );
+        assert_eq!(status, 200, "{body}");
+        let live: Value = serde_json::from_str(&body).unwrap();
+        let path = format!("/api/games/{}/step?step=99999", live["id"].as_str().unwrap());
+        let (_, body) = api.route("GET", &path, "");
+        for v in [live, serde_json::from_str(&body).unwrap()] {
+            assert_eq!(v["game_over"], true);
+            for (i, p) in v["players"].as_array().unwrap().iter().enumerate() {
+                let log = v["log"].as_array().unwrap();
+                let last = log.iter().rfind(|e| e["best"]["player"] == i);
+                let best = &last.expect("every greedy bot produces")["best"];
+                let b: ScoreBreakdown = serde_json::from_value(best["breakdown"].clone()).unwrap();
+                assert_eq!(best["spectators"], p["best_score"]);
+                assert_eq!(Value::from(b.total()), p["best_score"]);
+            }
+        }
     }
 }
