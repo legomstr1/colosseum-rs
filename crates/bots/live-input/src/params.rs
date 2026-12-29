@@ -88,6 +88,8 @@ pub struct Params {
     /// counts for, on both sides (it can still change hands later). Tokens
     /// discarded and requested at the closing count stars the same way.
     pub star_weight: f64,
+    /// The same in the final round, when stars are nearly sure points.
+    pub final_star_weight: f64,
     /// Accept offers worth at least this much to us.
     pub accept_gain: f64,
     /// Trade money as well as tokens.
@@ -163,6 +165,7 @@ impl Default for Params {
             asks_per_token: 1,
             acceptable_offers: true,
             star_weight: 0.5,
+            final_star_weight: 1.0,
             accept_gain: 1.0,
             money_trades: true,
             price_ladder: vec![2, 4, 6, 9, 12, 15],

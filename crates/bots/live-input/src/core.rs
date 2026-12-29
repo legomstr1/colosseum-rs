@@ -379,7 +379,7 @@ fn trade_gain(ctx: &Ctx, game: &Game, changed: &[(PlayerId, &Assets)], coins: i6
     let after = changed.iter().find(|c| c.0 == ctx.me).map_or(now, |c| c.1);
     let stars = star_points(ctx, game, changed) - star_points(ctx, game, &[]);
     plan_value(ctx, game, after) - plan_value(ctx, game, now)
-        + ctx.p.star_weight * stars
+        + star_weight(ctx.p, game) * stars
         + coin_value(ctx, game) * coins as f64
 }
 
@@ -450,7 +450,7 @@ fn overpay(ctx: &Ctx, game: &Game, give: &Assets, get: &Assets, coins: i64, star
     let rules = game.rules();
     let coins_per_point = rules.medals.coin_value as f64 / rules.scoring.medal_bonus as f64;
     coin_worth(ctx, game, &kept, give) - coin_worth(ctx, game, &kept, get) + coins as f64
-        - ctx.p.star_weight * stars * coins_per_point
+        - star_weight(ctx.p, game) * stars * coins_per_point
 }
 
 /// Our gain less a share of what the trade gives the rival beyond a small
@@ -720,16 +720,9 @@ impl Core {
         let medal_coins = game.rules().medals.coin_value;
         let gain = |m: usize| {
             let mut after = pl.assets.clone();
-            let mut emperors = 0u32;
-            for &a in &game.markets()[m] {
-                // An Emperor token becomes a medal on the spot (if any are left).
-                if a == Asset::Emperor {
-                    emperors += 1;
-                } else {
-                    after.add(a, 1);
-                }
-            }
-            plan_value(&ctx, game, &after) - base + emperors.min(game.supply().medals) as f64 * medal_points
+            let batch = &game.markets()[m];
+            batch.iter().filter(|a| !is_medal(**a)).for_each(|&a| after.add(a, 1));
+            plan_value(&ctx, game, &after) - base + medals_in(game, me, batch) as f64 * medal_points
         };
         let final_round = last_round(game);
         let min = game.rules().acquiring.minimum_opening_bid;
@@ -891,8 +884,8 @@ impl Core {
                     let hands = [(me, &after), (q.id, &theirs)];
                     let my_stars = star_points(&ctx, game, &hands) - stars_now.0;
                     let their_stars = star_points(&their_ctx, game, &hands) - stars_now.1;
-                    let my_tok = plan_value(&ctx, game, &after) - base + p.star_weight * my_stars;
-                    let their_tok = plan_value(&their_ctx, game, &theirs) - their_base + p.star_weight * their_stars;
+                    let my_tok = plan_value(&ctx, game, &after) - base + star_weight(&p, game) * my_stars;
+                    let their_tok = plan_value(&their_ctx, game, &theirs) - their_base + star_weight(&p, game) * their_stars;
                     let (gives_up, gets_back) = (get.iter().copied().collect(), give.iter().copied().collect());
                     let their_overpay = overpay(&their_ctx, game, &gives_up, &gets_back, 0, their_stars);
                     // Coins I receive (negative: I pay). Pure swaps first,
@@ -1107,11 +1100,14 @@ impl Core {
                 return Action::ExchangeSpecialEventForMedal;
             }
             let now = best_final_total(game, me);
+            // With no medals left to exchange it for, a SpecialEvent has to
+            // wait until one is spent, so spending one here gets it back.
+            let refund = if game.player(me).assets.count(Asset::SpecialEvent) > 0 { game.rules().scoring.medal_bonus } else { 0 };
             let mut best: Option<(u32, Action)> = None;
             for a in legal.iter().filter(|a| matches!(a, Action::MedalMoveNoble { .. })) {
                 let mut next = game.clone();
                 if next.apply(a.clone()).is_ok() {
-                    let v = best_final_total(&next, me);
+                    let v = best_final_total(&next, me) + refund;
                     if v > now && best.as_ref().is_none_or(|b| v > b.0) {
                         best = Some((v, a.clone()));
                     }
@@ -1145,7 +1141,7 @@ impl Core {
         let p = self.p.clone();
         let ctx = Ctx::new(&p, game, me);
         let mine = &game.player(me).assets;
-        let value = |s: &Assets| plan_value(&ctx, game, s) + p.star_weight * star_points(&ctx, game, &[(me, s)]);
+        let value = |s: &Assets| plan_value(&ctx, game, s) + star_weight(&p, game) * star_points(&ctx, game, &[(me, s)]);
         let scored = legal.iter().filter_map(|a| match a {
             Action::DiscardAsset { asset } => with(mine, &[], &[*asset]).map(|s| (value(&s), a)),
             Action::RequestAsset { asset } => with(mine, &[*asset], &[]).map(|s| (value(&s), a)),
@@ -1185,6 +1181,33 @@ impl Core {
     }
 }
 
+/// Whether a token in a market is as good as a medal: an Emperor becomes one
+/// on the spot, and a SpecialEvent can be exchanged for one later.
+fn is_medal(a: Asset) -> bool {
+    matches!(a, Asset::Emperor | Asset::SpecialEvent)
+}
+
+/// How many medals a market batch is good for to `me`. An Emperor needs one in
+/// the supply right now. A SpecialEvent can wait for one, and in the final
+/// round everybody's medals go back there as they are spent.
+fn medals_in(game: &Game, me: PlayerId, batch: &[Asset]) -> u32 {
+    let count = |a: Asset| batch.iter().filter(|b| **b == a).count() as u32;
+    let supply = game.supply().medals;
+    let emperors = count(Asset::Emperor).min(supply);
+    let n = game.num_players();
+    let order = |q: PlayerId| (q.0 + n - game.start_player().0) % n;
+    let freed = game.players().iter().any(|q| order(q.id) <= order(me) && q.medals > 0);
+    let later = !last_round(game) || supply > emperors || freed;
+    let events = if later { count(Asset::SpecialEvent) } else { 0 };
+    emperors + events
+}
+
+/// What a star point is worth in a trade. Stars change hands until the final
+/// round's trading, and after that they are points like any other.
+fn star_weight(p: &Params, game: &Game) -> f64 {
+    if last_round(game) { p.final_star_weight } else { p.star_weight }
+}
+
 /// Final round: open the batch that adds the most points to our final event,
 /// if they beat the medals it takes to pay for it.
 fn open_for_final_event(ctx: &Ctx, game: &Game, legal: &[Action]) -> Option<Action> {
@@ -1196,9 +1219,8 @@ fn open_for_final_event(ctx: &Ctx, game: &Game, legal: &[Action]) -> Option<Acti
     let now = worth(&me.assets);
     let gain = |batch: &[Asset]| {
         let mut after = me.assets.clone();
-        batch.iter().filter(|a| **a != Asset::Emperor).for_each(|&a| after.add(a, 1));
-        let emperors = batch.iter().filter(|a| **a == Asset::Emperor).count() as u32;
-        worth(&after) - now + emperors.min(game.supply().medals) as f64 * medal_points
+        batch.iter().filter(|a| !is_medal(**a)).for_each(|&a| after.add(a, 1));
+        worth(&after) - now + medals_in(game, ctx.me, batch) as f64 * medal_points
     };
     let (points, market) = (0..game.markets().len())
         .filter(|&m| !game.markets()[m].is_empty())
@@ -1367,7 +1389,8 @@ mod tests {
     fn saved(json: &str, moves: usize) -> Game {
         let saved: serde_json::Value = serde_json::from_str(json).unwrap();
         let history: Vec<Action> = serde_json::from_value(saved["history"].clone()).unwrap();
-        Game::replay(Arc::new(GameConfig::embedded()), 4, saved["seed"].as_u64().unwrap(), &history[..moves]).unwrap()
+        let players = saved["seats"].as_array().unwrap().len();
+        Game::replay(Arc::new(GameConfig::embedded()), players, saved["seed"].as_u64().unwrap(), &history[..moves]).unwrap()
     }
 
     /// The bot held 5 Gladiators and their star. Discarding one gave the star
@@ -1517,6 +1540,54 @@ mod tests {
                 game.apply(Action::RejectTrade).unwrap();
             }
         }
+    }
+
+    /// Final round of online game CDAQV0, `moves` in: one bot had 8 coins and a
+    /// complete event, another 3 medals and one token short of its own.
+    fn cdaqv0(moves: usize) -> Game {
+        saved(include_str!("../testdata/cdaqv0.json"), moves)
+    }
+
+    fn choice(game: &Game) -> Action {
+        Core::new(1, Params::default()).choose(game, &game.legal_actions())
+    }
+
+    /// Its last 8 coins buy a SpecialEvent token, which is a medal for its
+    /// event. No medals are left, so it gets that medal by spending one.
+    #[test]
+    fn buys_a_special_event_with_its_last_coins() {
+        let mut game = cdaqv0(308);
+        let me = game.current_player().unwrap();
+        let open = choice(&game);
+        assert_eq!(open, Action::StartAuction { market: 3, bid: 8 });
+        assert!(game.markets()[3].contains(&Asset::SpecialEvent));
+        assert_eq!(game.supply().medals, 0);
+        game.apply(open).unwrap();
+        // The others pass on everything until this bot has produced.
+        while game.player(me).last_event.as_ref().is_none_or(|e| e.round < 5) {
+            let legal = game.legal_actions();
+            let pass = [Action::PassBid, Action::PassInitiative, Action::EndTrading];
+            let action = match pass.iter().find(|a| legal.contains(a)) {
+                Some(a) => a.clone(),
+                None => choice(&game),
+            };
+            game.apply(action).unwrap();
+        }
+        assert_eq!(game.player(me).assets.count(Asset::SpecialEvent), 0);
+        assert!(game.history().contains(&Action::ExchangeSpecialEventForMedal));
+    }
+
+    /// Two medals (6 points) buy a Horse (5) and a SpecialEvent (3).
+    #[test]
+    fn cashes_medals_for_a_missing_token_and_a_special_event() {
+        assert_eq!(choice(&cdaqv0(321)), Action::ExchangeMedalForCoins);
+    }
+
+    /// A Horse for a spare Scenery wins the bot the Horse star, 4 sure points,
+    /// though it helps the other player's event more.
+    #[test]
+    fn takes_a_star_for_a_spare_token_in_the_final_round() {
+        assert_eq!(choice(&cdaqv0(336)), Action::AcceptTrade);
     }
 
     /// Bots of this kind don't waste offers on each other.
