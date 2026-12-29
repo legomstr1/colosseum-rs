@@ -23,6 +23,8 @@ const ICONS_JS: &str = include_str!("../static/icons.js");
 const STYLE_CSS: &str = include_str!("../static/style.css");
 const FAVICON_ICO: &[u8] = include_bytes!("../static/favicon.ico");
 const FAVICON_SVG: &str = include_str!("../static/favicon.svg");
+const ARENA_SVG: &str = include_str!("../static/arena.svg");
+const MENU_FONT: &[u8] = include_bytes!("../static/josefin-sans.woff2");
 const TOUCH_ICON: &[u8] = include_bytes!("../static/apple-touch-icon.png");
 
 #[derive(Parser)]
@@ -202,6 +204,14 @@ async fn main() {
         .route(
             "/apple-touch-icon.png",
             get(|| async { asset("image/png", TOUCH_ICON) }),
+        )
+        .route(
+            "/arena.svg",
+            get(|| async { asset("image/svg+xml", ARENA_SVG) }),
+        )
+        .route(
+            "/josefin-sans.woff2",
+            get(|| async { asset("font/woff2", MENU_FONT) }),
         )
         .route("/api/{*rest}", get(api).post(api))
         .with_state(api_state);

@@ -394,8 +394,55 @@ button.plist-row:hover { background: var(--soft); box-shadow: inset 0 0 0 1.5px 
 .log .e.round { font-weight: 700; margin-top: 8px; }
 
 /* ---------- setup, game over, toast ---------- */
-.setup { max-width: 520px; margin: 60px auto; padding: 0 16px; display: flex; flex-direction: column; gap: 16px; }
-.setup h1 { margin: 0; font-size: 30px; letter-spacing: .3px; }
+/* The menu screens: the arena at sunset (arena.svg) behind one column. */
+@font-face { font-family: "Josefin Sans"; src: url("josefin-sans.woff2") format("woff2"); font-weight: 100 700; font-display: swap; }
+.menu {
+  --bg: #fff6ea; --line: #ead5c2; --line-strong: #b79c94; --ink: #2a1228; --muted: #6f5560;
+  min-height: 100vh; background: #40203f url("arena.svg") right bottom / cover no-repeat;
+  font-family: "Josefin Sans", ui-sans-serif, system-ui, sans-serif; font-size: 17px; line-height: 1.4; color: var(--ink);
+}
+.setup { min-height: 100vh; width: 100%; max-width: 516px; padding: 52px 24px 24px 64px; display: flex; flex-direction: column; gap: 18px; }
+.setup h1 { margin: 0; font-size: clamp(52px, 6vw, 76px); line-height: 1; font-weight: 700; color: #fff; }
+.tagline { margin-top: -6px; font-size: 20px; color: #fff; max-width: 26ch; }
+/* Josefin sits high in its line: nudge button and tab text down. */
+.menu .btn { padding: 11px 14px 7px; min-height: 40px; }
+.menu .btn.small { padding: 7px 10px 4px; min-height: 32px; font-size: 15px; }
+.menu .btn.primary { background: #a8322c; border-color: #a8322c; font-weight: 700; }
+.menu .btn.primary:hover { background: #8c2621; }
+.menu .btn.big { min-height: 52px; font-size: 18px; padding: 14px 20px 10px; }
+.menu .btn.dark { align-self: flex-start; background: #2a1228; border-color: #fff; color: #fff; padding-inline: 18px; }
+.menu .btn.dark:hover { background: #4a1c33; }
+.menu .input { min-height: 46px; padding: 10px 14px 6px; font-size: 17px; color: var(--ink); min-width: 0; }
+.menu :is(.btn, .input, summary, a, [role=tab]):focus-visible { outline: 3px solid #2f6fed; outline-offset: 2px; }
+.menu-box { margin-top: 18px; background: var(--bg); border-radius: 14px; }
+.menu-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: #ecd3bd; border-radius: 14px 14px 0 0; overflow: hidden; }
+.menu-tabs button { border: 0; background: transparent; min-height: 54px; padding: 4px 6px 0; font-weight: 600; cursor: pointer; }
+.menu-tabs button[aria-selected=true] { background: var(--bg); }
+.menu .menu-tabs button:focus-visible { outline-offset: -4px; border-radius: 14px; }
+.menu-panel { padding: 22px; display: flex; flex-direction: column; gap: 14px; }
+.menu-seats { display: flex; flex-direction: column; gap: 8px; }
+.menu-seats .dot { width: 14px; height: 14px; }
+.menu-seats b { padding-top: 4px; }
+.seat-switch { min-width: 96px; }
+.menu-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.field { display: flex; flex-direction: column; gap: 5px; font-weight: 600; }
+#joincode { text-transform: uppercase; }
+#joincode::placeholder { text-transform: none; }
+#menu-more summary { cursor: pointer; width: fit-content; }
+#menu-more .field { margin-top: 10px; }
+.menu .card { padding: 18px; border: 0; }
+.menu .card h3 { font-size: 18px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.menu .card > .input { width: 100%; }
+.menu #loginform .btn { width: 100%; }
+.setup.lobby { max-width: 620px; }
+.seat-btns { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.menu .note, .menu .credits { background: #2a1228; color: #f7e4d6; border-radius: 8px; padding: 9px 12px 6px; align-self: flex-start; }
+.menu .credits { margin-top: auto; font-size: 13px; }
+.menu .credits a { color: inherit; }
+@media (max-width: 700px) {
+  .setup, .setup.lobby { max-width: none; padding: 36px 16px 20px; }
+  .menu-box { margin-top: 110px; }
+}
 .card { border: 1px solid var(--line); border-radius: 16px; background: var(--bg); padding: 14px; }
 .card h3 { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
 .seat-row { display: flex; align-items: center; gap: 10px; }
