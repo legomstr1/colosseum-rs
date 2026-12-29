@@ -254,7 +254,7 @@ function renderSetup() {
   const seats = setup.seats.map((s, i) => {
     const opts = seatKinds.map((k) =>
       `<option value="${k}" ${s === k ? 'selected' : ''}>${SEAT_LABEL[k]}${k === 'human' ? '' : ' bot'}</option>`).join('');
-    return `<div class="seat-row"><span class="dot" style="--pc:${pColor(i)}"></span><b style="width:28px">${pName(i)}</b><select class="input seat-kind" data-seat="${i}">${opts}</select></div>`;
+    return `<div class="seat-row"><span class="dot" style="--pc:${pColor(i)}"></span><b style="width:28px">${esc(pName(i))}</b><select class="input seat-kind" data-seat="${i}">${opts}</select></div>`;
   }).join('');
   return `
     <div class="setup">
@@ -691,7 +691,7 @@ function phaseJump(dir) {
 function replayBar() {
   const r = view.replay;
   const ph = view.game_over ? 'Game over' : `Round ${Math.min(view.round, view.num_rounds)} · ${phaseName(view.phase)}`;
-  const move = (m, label) => (m ? `<span>${label}</span><span class="who-chip" style="--pc:${pColor(m[0])}">${pName(m[0])}</span><b>${esc(named(m[1]))}</b>` : '');
+  const move = (m, label) => (m ? `<span>${label}</span><span class="who-chip" style="--pc:${pColor(m[0])}">${esc(pName(m[0]))}</span><b>${esc(named(m[1]))}</b>` : '');
   const b = (label, title, fn, ok) => `<button class="btn small" title="${title}" ${ok ? `data-h="${on(fn)}"` : 'disabled'}>${label}</button>`;
   return `<div class="replay">
     ${b('|◀', 'Start (Home)', () => gotoStep(0), r.step > 0)}
@@ -812,7 +812,7 @@ function ringHtml(W, H, stage) {
     const owner = arenaOwner(sq);
     const tg = targets[sq];
     const cls = ['sq', rest.has(sq) ? 'rest' : '', owner !== null ? 'arena' : '', tg ? 'target' : ''].join(' ');
-    const title = `Square ${sq}${owner !== null ? ` · ${pName(owner)}'s arena` : ''}${rest.has(sq) ? ' · resting place' : ''}`;
+    const title = `Square ${sq}${owner !== null ? ` · ${esc(pName(owner))}'s arena` : ''}${rest.has(sq) ? ' · resting place' : ''}`;
     const nobles = (at[sq] || []).map((i) => {
       const nb = view.nobles[i];
       const style = `--nc:${NOBLES[nb.kind].bg};color:${NOBLES[nb.kind].fg}`;
@@ -857,7 +857,7 @@ function stageHtml() {
     return `<div class="stage trade" style="--pc:${pc}">${tradingStage(() => [])}</div>`;
   }
   if (!view.human_to_act && !view.replay) {
-    return `<div class="stage idle watch"><div class="thinking"><span class="who-chip" style="--pc:${pc}">${pName(cur)}</span>${phaseName(view.phase) === 'Trading' ? 'is deciding what to trade' : ''}<span class="dots"><i></i><i></i><i></i></span></div>${watchScene()}</div>`;
+    return `<div class="stage idle watch"><div class="thinking"><span class="who-chip" style="--pc:${pc}">${esc(pName(cur))}</span>${phaseName(view.phase) === 'Trading' ? 'is deciding what to trade' : ''}<span class="dots"><i></i><i></i><i></i></span></div>${watchScene()}</div>`;
   }
   const ph = phaseName(view.phase);
   const handled = new Set(['ExchangeMedalForCoins', 'ExchangeSpecialEventForMedal']);
@@ -934,10 +934,10 @@ function acquiringStage(take) {
   };
   if (auction) {
     const amounts = bids.map((l) => body(l.action).amount).sort((a, b) => a - b);
-    const bidders = auction.in_bidding.map((inb, i) => `<span class="who-chip ${inb ? '' : 'out'}" style="--pc:${pColor(i)}">${youOr(i)}</span>`).join('');
+    const bidders = auction.in_bidding.map((inb, i) => `<span class="who-chip ${inb ? '' : 'out'}" style="--pc:${pColor(i)}">${esc(youOr(i))}</span>`).join('');
     // Every market stays in view so bidders can weigh what else is on offer.
     return `<div class="st-row">${view.markets.map((m, i) => marketTile(m, i, false)).join('')}</div>
-      <div class="st-row"><span class="highbid" title="High bid">${icon('coins')}${auction.high_bid}</span><span class="who-chip" style="--pc:${pColor(auction.high_bidder)}">${youOr(auction.high_bidder)}</span></div>
+      <div class="st-row"><span class="highbid" title="High bid">${icon('coins')}${auction.high_bid}</span><span class="who-chip" style="--pc:${pColor(auction.high_bidder)}">${esc(youOr(auction.high_bidder))}</span></div>
       <div class="st-row">${bidders}</div>
       <div class="st-row">${amounts.length ? `${stepper('bid', amounts)}<button class="btn primary big" data-h="${on(() => act({ Bid: { amount: ui.bid.bid } }))}">Bid</button>` : ''}
         ${passBid.length ? `<button class="btn big" data-h="${on(() => act('PassBid'))}">Pass</button>` : ''}</div>`;
@@ -1153,15 +1153,15 @@ function closingStage(take) {
     .sort((a, b) => b[1] - a[1]);
   const top = Math.max(1, results[0][1]);
   const podium = `<div class="podium">${results.map(([i, s]) => `<div class="step" style="--pc:${pColor(i)};--h:${s / top}">
-    <span class="who">${youOr(i)}</span><span class="bar">${ph.podium_winner === i ? icon('podium') : ''}<b>${s || '–'}</b></span></div>`).join('')}</div>`;
+    <span class="who">${esc(youOr(i))}</span><span class="bar">${ph.podium_winner === i ? icon('podium') : ''}<b>${s || '–'}</b></span></div>`).join('')}</div>`;
   const pick = (list) => `<span class="toks bigtoks">${list.map((l) => `<button class="tokbtn" title="${esc(named(l.text))}" data-h="${on(() => act(l.action))}">${tok(body(l.action).asset)}</button>`).join('')}</span>`;
   return `${podium}
     ${discards.length ? `<div class="st-row"><span class="muted">Discard one</span>${pick(discards)}</div>` : ''}
-    ${requests.length ? `<div class="st-row"><span class="who-chip" style="--pc:${pColor(ph.podium_winner)}">${pName(ph.podium_winner)}</span><span class="muted">gives you one</span>${pick(requests)}</div>` : ''}`;
+    ${requests.length ? `<div class="st-row"><span class="who-chip" style="--pc:${pColor(ph.podium_winner)}">${esc(pName(ph.podium_winner))}</span><span class="muted">gives you one</span>${pick(requests)}</div>` : ''}`;
 }
 
 function gameOverInner() {
-  const rows = view.ranking.map((i, k) => `<div class="rank"><b>${k + 1}.</b><span class="dot" style="--pc:${pColor(i)}"></span>${youOr(i)}
+  const rows = view.ranking.map((i, k) => `<div class="rank"><b>${k + 1}.</b><span class="dot" style="--pc:${pColor(i)}"></span>${esc(youOr(i))}
     <span class="muted">${seatLabel(i)}</span><span class="score">${icon('spectators')}${view.players[i].best_score}</span></div>`).join('');
   return `<div class="card" style="min-width:300px"><h3>Final ranking</h3>${rows}<div class="btns" style="margin-top:12px"><button class="btn primary" data-h="${on(newGame)}">New game</button></div></div>`;
 }
@@ -1193,7 +1193,7 @@ function anytimeButtons() {
 function mySeat(i) {
   const p = view.players[i];
   return `<div class="seat me ${view.current_player === i ? 'turn' : ''} ${acted(i)}" style="--pc:${pColor(i)}" data-seat="${i}">
-    <div class="col-a"><div class="sh"><span class="dot"></span><b>${youOr(i)}</b><span class="muted kind">${pName(i)}${view.start_player === i ? ' · starts' : ''}</span><span class="spacer"></span><span class="best" title="Best event" data-best="${i}">${icon('spectators')}${p.best_score}</span></div>
+    <div class="col-a"><div class="sh"><span class="dot"></span><b>${esc(youOr(i))}</b><span class="muted kind">${esc(pName(i))}${view.start_player === i ? ' · starts' : ''}</span><span class="spacer"></span><span class="best" title="Best event" data-best="${i}">${icon('spectators')}${p.best_score}</span></div>
       <div class="sm"><span class="coins" title="Coins" data-coins="${i}">${icon('coins')}${p.coins}</span><span class="ex">${extras(p)}</span><span>arena ${p.arena.len}</span><span class="spacer"></span>${anytimeButtons()}</div>
       ${seatToks(i, 'sm')}</div>
     <div class="col-b">${youOr(i) === 'You' ? '' : lastMoveLine(i)}${[...p.programs].sort((a, b) => a.produced - b.produced).map((pr) => programRow(pr, i)).join('')}</div></div>`;
@@ -1206,7 +1206,7 @@ function oppSeat(i) {
   const pickable = ui.trade && !ui.trade.counter;
   const pills = p.programs.map((pr) => { const ev = event(pr.id); return `<span class="ppill ${pr.produced ? 'done' : ''}" data-prog="${pr.id}" title="${ev.id} · ${esc(ev.name)}"><span class="pno xs">${ev.id}</span>${pr.produced ? CHECK : arenaIcon(ev)}</span>`; }).join('');
   return `<div class="seat opp ${view.current_player === i ? 'turn' : ''} ${partner ? 'partner' : ''} ${acted(i)}" style="--pc:${pColor(i)}" data-seat="${i}" ${pickable ? `data-h="${on(() => { if (ui.trade.to !== i) { pickPartner(i); render(); } })}"` : ''}>
-    <div class="sh"><span class="dot"></span><b>${pName(i)}</b><span class="muted kind">${seatLabel(i)}${view.start_player === i ? ' · starts' : ''}</span><span class="spacer"></span><span class="best" title="Best event" data-best="${i}">${icon('spectators')}${p.best_score}</span></div>
+    <div class="sh"><span class="dot"></span><b>${esc(pName(i))}</b><span class="muted kind">${seatLabel(i)}${view.start_player === i ? ' · starts' : ''}</span><span class="spacer"></span><span class="best" title="Best event" data-best="${i}">${icon('spectators')}${p.best_score}</span></div>
     <div class="sm"><span class="coins" title="Coins" data-coins="${i}">${icon('coins')}${p.coins}</span><span class="ex">${extras(p)}</span><span class="spacer"></span><span class="ppills">${pills}</span></div>
     ${seatToks(i, 'xs')}${lastMoveLine(i)}
     <div class="pop">${[...p.programs].sort((a, b) => a.produced - b.produced).map((pr) => programRow(pr, i)).join('')}</div></div>`;
@@ -1543,7 +1543,7 @@ function spectateStage() {
   const lines = moveLines(f, view.log);
   const own = lines.filter((t) => isBy(t, f.actor)).map((t) => stripActor(t, f.actor));
   const others = lines.filter((t) => !isBy(t, f.actor));
-  const caption = `<div class="caption"><span class="who-chip" style="--pc:${pc}">${youOr(f.actor)}</span><div class="lines">${
+  const caption = `<div class="caption"><span class="who-chip" style="--pc:${pc}">${esc(youOr(f.actor))}</span><div class="lines">${
     (own.length ? own : [f.action]).map((t) => `<div class="main">${esc(named(t))}</div>`).join('')}${others.map((t) => `<div class="aside">${esc(named(t))}</div>`).join('')}</div></div>`;
   const foot = `<div class="pb-foot"><span class="muted">Move ${i + 1} of ${total}</span><span class="speeds">${['slow', 'normal', 'fast'].map((k) =>
     `<button class="${speed === k ? 'on' : ''}" data-h="${on(() => setSpeed(k))}">${SPEED_LABEL[k]}</button>`).join('')}</span><button class="btn small" title="Jump to the end of the bots' moves" data-h="${on(skipPlayback)}">Skip <kbd>Space</kbd></button></div>`;
@@ -1589,7 +1589,7 @@ function diceScene() {
   if (!ph.rolled) return '';
   // The move being played can end a turn, so the roll is the next player's: say so.
   const cur = view.current_player;
-  const whose = playback && playback.frame.actor !== cur ? `<span class="who-chip" style="--pc:${pColor(cur)}">${youOr(cur)}</span>` : '';
+  const whose = playback && playback.frame.actor !== cur ? `<span class="who-chip" style="--pc:${pColor(cur)}">${esc(youOr(cur))}</span>` : '';
   return `<div class="dicepair">${whose}${ph.dice.map((face, i) => {
     const txt = roman(face);
     return `<span class="bigdie ${ph.used[i] ? 'used' : ''}"><span class="roman ${txt.length > 3 ? 'long' : ''}">${txt}</span></span>`;
