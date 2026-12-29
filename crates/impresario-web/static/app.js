@@ -878,7 +878,7 @@ function stageHtml() {
   const cur = view.current_player;
   const pc = pColor(cur ?? me());
   if (playback) return spectateStage();
-  if (view.game_over) return `<div class="stage idle">${gameOverInner()}</div>`;
+  if (view.game_over) return `<div class="stage idle over">${gameOverInner()}</div>`;
   // An offer between others, or yours waiting for its answer, looks like one to you, minus the buttons.
   if (phaseName(view.phase) === 'Trading' && phaseBody(view.phase).offer && !view.human_to_act) {
     return `<div class="stage trade" style="--pc:${pc}">${tradingStage(() => [])}</div>`;
@@ -1187,10 +1187,44 @@ function closingStage(take) {
     ${requests.length ? `<div class="st-row"><span class="who-chip" style="--pc:${pColor(ph.podium_winner)}">${esc(pName(ph.podium_winner))}</span><span class="muted">gives you one</span>${pick(requests)}</div>` : ''}`;
 }
 
+// The final ranking as a table of where the points came from. A final score
+// is one event, the player's best, so its sources add up to the total. The
+// stage is wide and short, so there each player is a row; on a phone each is
+// a column.
+const SCORE_PARTS = [
+  ['base', 'Program', 'The program itself, less for missing tokens'],
+  ['previous_programs', 'Earlier programs', 'Other programs produced before it'],
+  ['season_tickets', 'Season tickets', ''],
+  ['stars', 'Star awards', 'Stars held for tokens the event used'],
+  ['nobles', 'Nobles', 'Nobles in the arena'],
+  ['podiums', 'Podiums', ''],
+  ['medals', 'Medals', 'Medals spent on the event'],
+];
 function gameOverInner() {
-  const rows = view.ranking.map((i, k) => `<div class="rank"><b>${k + 1}.</b><span class="dot" style="--pc:${pColor(i)}"></span>${esc(youOr(i))}
-    <span class="muted">${seatLabel(i)}</span><span class="score">${icon('spectators')}${view.players[i].best_score}</span></div>`).join('');
-  return `<div class="card" style="min-width:300px"><h3>Final ranking</h3>${rows}<div class="btns" style="margin-top:12px"><button class="btn primary" data-h="${on(newGame)}">New game</button></div></div>`;
+  const wide = window.innerWidth >= 900; // as in drawRing
+  const across = wide ? 'col' : 'row'; // what a source of points heads
+  const nil = '<td class="nil">–</td>';
+  const again = `<button class="btn small primary" data-h="${on(newGame)}">New game</button>`;
+  const heads = [
+    `<td>${wide ? again : ''}</td>`,
+    `<th scope="${across}">Best event</th>`,
+    ...SCORE_PARTS.map(([, label, tip]) => `<th scope="${across}" title="${tip}">${label}</th>`),
+    `<th scope="${across}" class="ftotal">Total</th>`,
+  ];
+  const lines = view.ranking.map((i, k) => {
+    const entry = view.log.findLast((e) => e.best && e.best.player === i);
+    const b = entry ? entry.best.breakdown : {};
+    const ev = entry && event(entry.best.program);
+    return [
+      `<th scope="${wide ? 'row' : 'col'}" class="fwho" style="--pc:${pColor(i)}" title="${esc(youOr(i))} (${seatLabel(i)})"><span class="fname">${k + 1}. ${esc(youOr(i))}</span></th>`,
+      ev ? `<td class="fev" title="${esc(ev.name)}, round ${entry.round}"><span class="pno xs">${ev.id}</span><span class="evname">${esc(ev.name)}</span></td>` : nil,
+      ...SCORE_PARTS.map(([key]) => (b[key] ? `<td>${b[key]}${key === 'base' && b.missing_assets ? ` <small>${b.missing_assets} missing</small>` : ''}</td>` : nil)),
+      `<td class="ftotal">${view.players[i].best_score}</td>`,
+    ];
+  });
+  const grid = [heads, ...lines];
+  const rows = wide ? grid : heads.map((_, r) => grid.map((line) => line[r]));
+  return `<table class="final ${wide ? 'wide' : ''}">${rows.map((r) => `<tr>${r.join('')}</tr>`).join('')}</table>${wide ? '' : again}`;
 }
 
 // ---------- bench ----------

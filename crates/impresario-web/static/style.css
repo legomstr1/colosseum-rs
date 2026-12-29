@@ -452,9 +452,35 @@ button.plist-row:hover { background: var(--soft); box-shadow: inset 0 0 0 1.5px 
 .hint { font-size: 12.5px; color: var(--muted); }
 .overlay { position: fixed; inset: 0; background: rgba(60,45,20,.3); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
 .overlay .card { width: min(420px, 100%); box-shadow: 0 30px 80px rgba(60,40,10,.25); }
-.rank { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
-.rank:first-of-type { border-top: 0; }
-.rank .score { margin-left: auto; font-weight: 750; display: inline-flex; gap: 4px; align-items: center; }
+.stage.over { padding: 10px 14px; }
+.final { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.final th, .final td { padding: 6px 4px; text-align: center; border-top: 1px solid var(--line); }
+.final tr:first-child > * { border-top: 0; }
+.final th { font-weight: 500; font-size: 12.5px; line-height: 1.2; color: var(--muted); }
+.final th[scope=row] { text-align: left; }
+.final small { font-size: 11px; color: var(--muted); }
+.final .nil { color: var(--muted); }
+.final .ftotal { font-weight: 750; color: var(--ink); }
+.final .fwho { font-weight: 700; color: var(--ink); border-bottom: 3px solid var(--pc); }
+.final .fname, .final .evname { display: block; overflow: hidden; text-overflow: ellipsis; }
+.final:not(.wide) { width: 100%; table-layout: fixed; }
+.final:not(.wide) th, .final:not(.wide) td { padding: 6px 1px; }
+.final:not(.wide) tr > :first-child { width: 62px; }
+.final:not(.wide) small { display: block; font-size: 10px; white-space: nowrap; }
+.final:not(.wide) .evname { margin-top: 3px; font-size: 9.5px; line-height: 1.2; overflow-wrap: break-word; }
+.final:not(.wide) .fev { vertical-align: top; }
+.final.wide { font-size: clamp(13.5px, calc(var(--s) * .2), 17px); }
+.final.wide th, .final.wide td { padding: clamp(3px, calc(var(--s) * .07), 9px) clamp(4px, calc(var(--s) * .12), 14px); }
+.final.wide .fwho { padding-left: 10px; border-bottom: 0; border-left: 4px solid var(--pc); font-size: inherit; }
+.final.wide .fname { max-width: 9em; white-space: nowrap; }
+.final.wide .fev { white-space: nowrap; text-align: left; }
+.final.wide .evname { display: inline-block; max-width: clamp(80px, calc(var(--s) * 2), 240px); white-space: nowrap; vertical-align: middle; margin-left: 5px; }
+.final.wide small { white-space: nowrap; }
+@media (max-height: 800px) and (min-width: 901px) {
+  .stage.over { padding: 4px 8px; }
+  .final.wide th, .final.wide td { padding: 2px 4px; }
+  .final.wide th[scope=col] { font-size: 11.5px; }
+}
 .toast { position: fixed; left: 50%; top: 62px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 13px; z-index: 60; max-width: calc(100% - 32px); display: flex; flex-direction: column; gap: 3px; }
 
 /* ---------- narrow screens: the bench wraps, the stage moves under the ring ---------- */
