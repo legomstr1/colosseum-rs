@@ -181,6 +181,30 @@ impl<'p> Ctx<'p> {
         points_with_missing(def, after_jokers - fill)
     }
 
+    /// The final events this player could still go for, given `assets`. Empty
+    /// once it owns one, or when only the best one is to be counted.
+    fn open_events<'g>(&self, game: &'g Game, assets: &Assets) -> OpenEvents<'g> {
+        let settled = self.owned.is_some() || (last_round(game) && !matches!(game.phase(), Phase::Investing { .. }));
+        let spread = self.p.open_event_spread;
+        if settled || spread <= 0.0 {
+            return OpenEvents { value: 0.0, events: vec![] };
+        }
+        let mut events: Vec<(f64, &EventDef)> = self
+            .for_sale
+            .iter()
+            .filter_map(|&(id, avail)| game.config().event(id).map(|d| (self.expected_points(d, assets) * avail, d)))
+            .collect();
+        let best = events.iter().map(|e| e.0).fold(f64::NEG_INFINITY, f64::max);
+        for e in &mut events {
+            e.0 = ((e.0 - best) / spread).exp();
+        }
+        let total: f64 = events.iter().map(|e| e.0).sum();
+        for e in &mut events {
+            e.0 /= total;
+        }
+        OpenEvents { value: best + spread * total.ln(), events }
+    }
+
     fn target(&self, game: &Game, assets: &Assets) -> Option<u8> {
         if last_round(game) && !matches!(game.phase(), Phase::Investing { .. }) {
             // Nothing more can be bought: only what we can produce counts.
@@ -206,6 +230,15 @@ impl<'p> Ctx<'p> {
     }
 }
 
+/// See `Ctx::open_events`.
+struct OpenEvents<'g> {
+    /// Expected points of the best event, plus something for having others to
+    /// fall back on (a soft maximum).
+    value: f64,
+    /// Each event with its share of the weight; the shares add up to 1.
+    events: Vec<(f64, &'g EventDef)>,
+}
+
 /// How much a hand of tokens is worth to `ctx.me` (coins not included).
 pub(crate) fn plan_value(ctx: &Ctx, game: &Game, assets: &Assets) -> f64 {
     let p = ctx.p;
@@ -213,7 +246,8 @@ pub(crate) fn plan_value(ctx: &Ctx, game: &Game, assets: &Assets) -> f64 {
     let mut value = 0.0;
     let target_weight = if ctx.committed { 1.0 } else { p.uncommitted_weight };
     if let Some(def) = ctx.target(game, assets).and_then(|id| game.config().event(id)) {
-        value += target_weight * event_points(def, assets);
+        let open = ctx.open_events(game, assets);
+        value += target_weight * if open.events.is_empty() { event_points(def, assets) } else { open.value };
         for (a, n) in def.requirement_counts().iter() {
             want.add(a, n);
         }
@@ -352,12 +386,15 @@ fn trade_gain(ctx: &Ctx, game: &Game, changed: &[(PlayerId, &Assets)], coins: i6
 /// What people would say `tokens` are worth in coins to `ctx.me`, who keeps
 /// `kept`. An average token is worth a medal's coins, more or less by its
 /// type's scarcity (events wanting it against tokens left), and more again
-/// when it fills a gap, the closer the end is. Gaps are those of the player's
-/// final event and, until the final round, of every program they own and can
-/// produce: a person minds breaking up a set they are about to use.
+/// when it fills a gap in the player's event, the closer the end is. While the
+/// event isn't settled, a gap counts by the weight of the events that have it.
+/// Programs they own and can produce count too until the final round: a person
+/// minds breaking up a set they are about to use. A Joker
+/// is worth more than any missing token, since it can stand in for it.
 fn coin_worth(ctx: &Ctx, game: &Game, kept: &Assets, tokens: &Assets) -> f64 {
     let average = game.rules().medals.coin_value as f64;
     let progress = game.round() as f64 / game.rules().num_rounds as f64;
+    let open = ctx.open_events(game, kept);
     let target = ctx.target(game, kept).and_then(|id| game.config().event(id));
     let owned = game
         .player(ctx.me)
@@ -366,19 +403,38 @@ fn coin_worth(ctx: &Ctx, game: &Game, kept: &Assets, tokens: &Assets) -> f64 {
         .filter(|_| !last_round(game))
         .filter_map(|q| game.config().event(q.id))
         .filter(|d| fits(game, ctx.me, d));
+    // Tokens wanted for certain; `open` has those of events it may yet choose.
     let mut want = Assets::new();
-    for def in target.into_iter().chain(owned) {
+    for def in target.into_iter().filter(|_| open.events.is_empty()).chain(owned) {
         for (a, n) in def.requirement_counts().iter() {
             want.add(a, n.saturating_sub(want.count(a)));
         }
     }
+    // How surely one more `a` fills a gap, from 0 to 1.
+    let fills = |a: Asset, hand: &Assets| {
+        if hand.count(a) < want.count(a) {
+            return 1.0;
+        }
+        open.events.iter().filter(|(_, d)| hand.count(a) < d.requirement_counts().count(a)).map(|e| e.0).sum::<f64>()
+    };
+    let worth = |a: Asset, fills: f64| ctx.w[a.index()] * (1.0 + (ctx.p.need_worth - 1.0) * progress * fills);
     let mut hand = kept.clone();
     let mut total = 0.0;
     for (a, n) in tokens.iter() {
         for _ in 0..n {
-            let fills = a != Asset::Joker && hand.count(a) < want.count(a);
-            let need = if fills { 1.0 + (ctx.p.need_worth - 1.0) * progress } else { 1.0 };
-            total += average * ctx.w[a.index()] * need;
+            let unit = if a == Asset::Joker {
+                let best_gap = Asset::ALL
+                    .into_iter()
+                    .filter(|x| x.is_standard())
+                    .map(|x| (x, fills(x, &hand)))
+                    .filter(|&(_, f)| f > 0.0)
+                    .map(|(x, f)| worth(x, f))
+                    .fold(0.0, f64::max);
+                worth(a, 0.0).max(ctx.p.joker_worth * best_gap)
+            } else {
+                worth(a, fills(a, &hand))
+            };
+            total += average * unit;
             hand.add(a, 1);
         }
     }
@@ -401,6 +457,35 @@ fn overpay(ctx: &Ctx, game: &Game, give: &Assets, get: &Assets, coins: i64, star
 /// free allowance, so that good trades for both stay good.
 fn net_gain(p: &Params, mine: f64, theirs: f64) -> f64 {
     mine - p.rival_weight * (theirs - p.rival_free).max(0.0)
+}
+
+/// Whether an offer with this `net_gain` is worth accepting. `money` says
+/// whether it has coins, `fair` whether the tokens are an even swap by
+/// scarcity. A smaller gain will do for a fair swap, except in the final
+/// round, when spares can't become points. A swap that gains nothing only
+/// helps the proposer.
+fn worth_accepting(p: &Params, game: &Game, gain: f64, money: bool, fair: bool) -> bool {
+    let need = if money { p.accept_money_gain } else { p.accept_gain };
+    gain >= need || (!money && fair && !last_round(game) && gain > 0.0)
+}
+
+/// The offers made this trading turn that were refused.
+fn refused_offers(game: &Game) -> Vec<(PlayerId, &TradeTerms)> {
+    let mut refused = vec![];
+    let mut answer_was_no = false;
+    for a in game.history().iter().rev() {
+        match a {
+            Action::RejectTrade => answer_was_no = true,
+            Action::AcceptTrade => answer_was_no = false,
+            Action::ProposeTrade { to, terms } if answer_was_no => refused.push((*to, terms)),
+            Action::ProposeTrade { .. }
+            | Action::CounterTrade { .. }
+            | Action::ExchangeMedalForCoins
+            | Action::ExchangeSpecialEventForMedal => {}
+            _ => break,
+        }
+    }
+    refused
 }
 
 fn with(assets: &Assets, add: &[Asset], remove: &[Asset]) -> Option<Assets> {
@@ -773,6 +858,7 @@ impl Core {
                 gives.push(vec![a, a]);
             }
         }
+        let refused = refused_offers(game);
         let mut best: Option<Candidate> = None;
         for q in game.players().iter().filter(|q| q.id != me) {
             let their_ctx = Ctx::new(&p, game, q.id);
@@ -783,6 +869,10 @@ impl Core {
             let mut gets: Vec<Vec<Asset>> = vec![vec![]];
             gets.extend(q.assets.iter().filter(|(a, _)| a.is_tradeable()).map(|(a, _)| vec![a]));
             for get in &gets {
+                let asked: Assets = get.iter().copied().collect();
+                if refused.iter().filter(|(to, t)| *to == q.id && t.receive == asked).count() >= p.asks_per_token {
+                    continue;
+                }
                 for give in &gives {
                     if give.is_empty() && get.is_empty() {
                         continue;
@@ -831,6 +921,12 @@ impl Core {
                         let my_gain = my_tok + my_cv * coins as f64;
                         let their_gain = their_tok - their_cv * coins as f64;
                         if their_gain < p.partner_gain || net_gain(&p, my_gain, their_gain) < p.min_offer_gain {
+                            continue;
+                        }
+                        let weigh = |s: &[Asset]| s.iter().map(|a| w[a.index()]).sum::<f64>();
+                        if p.acceptable_offers
+                            && !worth_accepting(&p, game, net_gain(&p, their_gain, my_gain), coins != 0, weigh(give) >= weigh(get))
+                        {
                             continue;
                         }
                         let score = my_gain + 0.5 * their_gain.min(2.0);
@@ -898,12 +994,7 @@ impl Core {
         let weigh = |s: &Assets| s.iter().map(|(a, n)| n as f64 * w[a.index()]).sum::<f64>();
         let fair = weigh(&t.give) - weigh(&t.receive);
         let swap = t.give_coins == 0 && t.receive_coins == 0;
-        let need = if swap { p.accept_gain } else { p.accept_money_gain };
-        // A smaller gain will do for a swap that is fair by scarcity, except in
-        // the final round, when spares can't become points. A swap that gains
-        // us nothing only helps the proposer.
-        let fair_swap = swap && !last_round(game) && gain > 0.0 && fair >= 0.0;
-        if gain >= need || fair_swap {
+        if worth_accepting(&p, game, gain, !swap, fair >= 0.0) {
             return Action::AcceptTrade;
         }
         let key = (game.round(), offer.from.0);
@@ -1269,7 +1360,12 @@ mod tests {
 
     /// The online game AEJPNM after its first `moves` moves.
     fn aejpnm(moves: usize) -> Game {
-        let saved: serde_json::Value = serde_json::from_str(include_str!("../testdata/aejpnm.json")).unwrap();
+        saved(include_str!("../testdata/aejpnm.json"), moves)
+    }
+
+    /// A saved game after its first `moves` moves.
+    fn saved(json: &str, moves: usize) -> Game {
+        let saved: serde_json::Value = serde_json::from_str(json).unwrap();
         let history: Vec<Action> = serde_json::from_value(saved["history"].clone()).unwrap();
         Game::replay(Arc::new(GameConfig::embedded()), 4, saved["seed"].as_u64().unwrap(), &history[..moves]).unwrap()
     }
@@ -1309,7 +1405,8 @@ mod tests {
 
     /// Plays whole games: no offer or counter-offer is bad for the partner,
     /// counters use tokens and happen in the final round too, and coin offers
-    /// resume the round after two refusals.
+    /// resume the round after two refusals. The first seat also makes offers it
+    /// wouldn't accept itself, as people do, so there is something to counter.
     #[test]
     fn offers_are_good_for_both_sides() {
         let p = Params::default();
@@ -1318,6 +1415,7 @@ mod tests {
         for seed in 0..12u64 {
             let mut game = Game::new(config.clone(), 4, seed).unwrap();
             let mut cores: Vec<Core> = (0..4).map(|i| Core::new(seed * 7 + i, p.clone())).collect();
+            cores[0].p.acceptable_offers = false;
             while let Some(me) = game.current_player() {
                 let action = cores[me.0].choose(&game, &game.legal_actions());
                 let offer = match (&action, game.phase()) {
@@ -1357,6 +1455,83 @@ mod tests {
             }
         }
         assert!(token_counters > 0 && final_counters > 0);
+    }
+
+    /// A local game where the last bot asked the person in seat 0 for their
+    /// only Priest five times in this turn. Now a no settles it.
+    #[test]
+    fn a_refused_token_is_not_asked_for_again() {
+        for moves in [137, 208] {
+            let mut game = saved(include_str!("../testdata/local-priest.json"), moves);
+            let me = game.current_player().unwrap();
+            let mut core = Core::new(1, Params::default());
+            let mut asked = HashSet::new();
+            while game.current_player() == Some(me) && matches!(game.phase(), Phase::Trading { .. }) {
+                let action = core.choose(&game, &game.legal_actions());
+                let offer = matches!(action, Action::ProposeTrade { .. });
+                if let Action::ProposeTrade { to, terms } = &action {
+                    let tokens: Vec<_> = terms.receive.iter().collect();
+                    assert!(asked.insert((*to, tokens)), "asked again: {terms:?}");
+                }
+                game.apply(action).unwrap();
+                if offer {
+                    game.apply(Action::RejectTrade).unwrap();
+                }
+            }
+        }
+    }
+
+    /// The same game: the person's best events were close together and most
+    /// needed a Priest, so their only one was no spare.
+    #[test]
+    fn a_token_most_open_events_need_is_not_a_spare() {
+        let game = saved(include_str!("../testdata/local-priest.json"), 137);
+        let worth = |spread: f64| {
+            let p = Params { open_event_spread: spread, ..Params::default() };
+            let ctx = Ctx::new(&p, &game, PlayerId(0));
+            let hand = &game.player(PlayerId(0)).assets;
+            plan_value(&ctx, &game, hand) - plan_value(&ctx, &game, &with(hand, &[], &[Asset::Priest]).unwrap())
+        };
+        assert!(worth(0.0) < 0.5 && worth(Params::default().open_event_spread) > 1.0);
+    }
+
+    /// Another local game: a bot asked for a Joker and 4 coins for a Comedian.
+    #[test]
+    fn a_joker_is_worth_more_than_the_token_it_replaces() {
+        let mut game = saved(include_str!("../testdata/local-joker.json"), 84);
+        let p = Params::default();
+        let me = game.current_player().unwrap();
+        let ctx = Ctx::new(&p, &game, PlayerId(0));
+        let one = |a: Asset| [a].into_iter().collect::<Assets>();
+        let kept = with(&game.player(PlayerId(0)).assets, &[], &[Asset::Joker]).unwrap();
+        assert!(coin_worth(&ctx, &game, &kept, &one(Asset::Joker)) > coin_worth(&ctx, &game, &kept, &one(Asset::Comedian)));
+        let mut core = Core::new(1, p.clone());
+        while game.current_player() == Some(me) && matches!(game.phase(), Phase::Trading { .. }) {
+            let action = core.choose(&game, &game.legal_actions());
+            let offer = matches!(action, Action::ProposeTrade { .. });
+            if let Action::ProposeTrade { terms, .. } = &action {
+                assert!(terms.receive.count(Asset::Joker) == 0 || terms.give.total() > 1, "{terms:?}");
+            }
+            game.apply(action).unwrap();
+            if offer {
+                game.apply(Action::RejectTrade).unwrap();
+            }
+        }
+    }
+
+    /// Bots of this kind don't waste offers on each other.
+    #[test]
+    fn bots_accept_each_others_offers() {
+        let config = Arc::new(GameConfig::embedded());
+        for seed in 0..6u64 {
+            let mut game = Game::new(config.clone(), 4, seed).unwrap();
+            let mut cores: Vec<Core> = (0..4).map(|i| Core::new(seed * 7 + i, Params::default())).collect();
+            while let Some(me) = game.current_player() {
+                let action = cores[me.0].choose(&game, &game.legal_actions());
+                assert!(!matches!(action, Action::RejectTrade), "seed {seed}: {:?}", game.phase());
+                game.apply(action).unwrap();
+            }
+        }
     }
 
     #[test]

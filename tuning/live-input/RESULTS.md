@@ -192,3 +192,46 @@ the bot from before these changes, tuned-2 and house; standard error about 0.6.
 | all three | 31.9% | 83.3 |
 
 All three together beat "before" in each of the five batches.
+
+## Token values and repeated offers (two local games, 2026-12-29)
+
+In one game a bot asked a person for their only Priest ten times; in the other,
+one asked for a Joker and 4 coins for a Comedian, and 15 of the bots' 20 offers
+to each other were refused. Four changes, with tests on both games:
+- `open_event_spread` 4: a hand counts for every event still open to its owner,
+  not only the likeliest. The Priest had been valued as a spare, though most of
+  the events within reach needed one.
+- `joker_worth` 1.25: a Joker costs more than the best token it can stand in for.
+- `acceptable_offers`: only offers the bot would accept in the partner's place.
+- `asks_per_token` 1: after a no, no more asks for the same tokens that turn.
+
+Rough people here also keep refusing a token once they have refused it to someone
+that turn, and half of them value hands for every open event.
+
+6000 games per row, against rough people (2 in 5), the bot from before, tuned-2
+and house; the margin is the standard error of the difference across batches.
+
+| Variant | Win % | Against before |
+|---|---|---|
+| before | 31.8% | |
+| open events | 33.9% | +2.1 ± 0.5 |
+| Joker price | 32.1% | +0.3 ± 0.1 |
+| both | 33.9% | +2.1 ± 0.6 |
+| both, two asks per token | 33.5% | +1.7 ± 0.3 |
+| both, one ask per token | 33.7% | +1.9 ± 0.3 |
+
+1000 games per row; standard error about 1.5. The first field is the one above,
+the second is half rough people and half bots with all four changes. The last
+column is offers to rough people per game in the second field.
+
+| Variant | Win %, mixed field | Win %, people and new bots | Offers |
+|---|---|---|---|
+| before | 31.9% | 27.2% | 12.0 |
+| open events and Joker price | 33.4% | 31.9% | 12.5 |
+| the same, one ask per token | 32.9% | 32.6% | 7.4 |
+| the same, acceptable offers only | 32.5% | 32.1% | 7.5 |
+| all four | 32.1% | 32.3% | 4.8 |
+
+Rough people accept 1.5 of the 4.8 offers, against 0.8 of the 12 before.
+Asking every offer to gain the partner at least 1 point (`partner_gain=1`)
+instead cost 3.4 points of wins in 6000 games.
