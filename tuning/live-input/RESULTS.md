@@ -171,5 +171,24 @@ Gladiator from a player whose Race of Janus was complete with two Horses.
 | bidding on batches worth 5+ instead of 8+ (`big_batch_gain=5`) | 26.4% | 33.3% |
 | the same, 4 coins over the minimum (`big_batch_premium=4`) | 24.7% | 30.4% |
 
-The price change may cost 2 to 3 points; it is for how offers look to people.
-Bidding more in auctions doesn't help.
+Bidding more in auctions doesn't help. These samples are too small for the price
+change; the larger run below puts its cost near half a point.
+
+Two mistakes from game AEJPNM, both with tests on the real positions:
+- Tokens discarded and requested at the closing now count stars (`star_weight`).
+  The bot had thrown away a Gladiator, and the Gladiator star, to keep a spare Horse.
+- In the final round the bot opens a batch that adds at least `final_net_gain` 1
+  point to its event after the medals it costs. It had passed on a 5-point Ship
+  that cost one 3-point medal.
+
+6000 games per row in five batches of seeds, against rough people (2 in 5),
+the bot from before these changes, tuned-2 and house; standard error about 0.6.
+
+| Variant | Win % | Score |
+|---|---|---|
+| before | 30.3% | 83.0 |
+| price change only | 29.8% | 82.7 |
+| two fixes only | 32.4% | 83.6 |
+| all three | 31.9% | 83.3 |
+
+All three together beat "before" in each of the five batches.

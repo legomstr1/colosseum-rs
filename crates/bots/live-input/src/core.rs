@@ -657,6 +657,9 @@ impl Core {
                     .map(|m| (gain(m), m))
                     .max_by(|a, b| a.0.total_cmp(&b.0));
                 let Some((g, market)) = best else { return Action::PassInitiative };
+                if final_round && let Some(a) = open_for_final_event(&ctx, game, legal) {
+                    return a;
+                }
                 // Nobody left who could outbid the minimum: the market costs
                 // just that, and in the final round coins are only good for
                 // trading, so anything useful (trade goods included) is worth it.
@@ -1051,9 +1054,10 @@ impl Core {
         let p = self.p.clone();
         let ctx = Ctx::new(&p, game, me);
         let mine = &game.player(me).assets;
+        let value = |s: &Assets| plan_value(&ctx, game, s) + p.star_weight * star_points(&ctx, game, &[(me, s)]);
         let scored = legal.iter().filter_map(|a| match a {
-            Action::DiscardAsset { asset } => with(mine, &[], &[*asset]).map(|s| (plan_value(&ctx, game, &s), a)),
-            Action::RequestAsset { asset } => with(mine, &[*asset], &[]).map(|s| (plan_value(&ctx, game, &s), a)),
+            Action::DiscardAsset { asset } => with(mine, &[], &[*asset]).map(|s| (value(&s), a)),
+            Action::RequestAsset { asset } => with(mine, &[*asset], &[]).map(|s| (value(&s), a)),
             _ => None,
         });
         let mut best: Vec<(f64, &Action)> = Vec::new();
@@ -1088,6 +1092,34 @@ impl Core {
         };
         if legal.contains(&a) || game.is_legal(&a) { a } else { legal[legal.len() - 1].clone() }
     }
+}
+
+/// Final round: open the batch that adds the most points to our final event,
+/// if they beat the medals it takes to pay for it.
+fn open_for_final_event(ctx: &Ctx, game: &Game, legal: &[Action]) -> Option<Action> {
+    let me = game.player(ctx.me);
+    let rules = game.rules();
+    let def = ctx.target(game, &me.assets).and_then(|id| game.config().event(id))?;
+    let medal_points = rules.scoring.medal_bonus as f64;
+    let worth = |assets: &Assets| event_points(def, assets) + star_points(ctx, game, &[(ctx.me, assets)]);
+    let now = worth(&me.assets);
+    let gain = |batch: &[Asset]| {
+        let mut after = me.assets.clone();
+        batch.iter().filter(|a| **a != Asset::Emperor).for_each(|&a| after.add(a, 1));
+        let emperors = batch.iter().filter(|a| **a == Asset::Emperor).count() as u32;
+        worth(&after) - now + emperors.min(game.supply().medals) as f64 * medal_points
+    };
+    let (points, market) = (0..game.markets().len())
+        .filter(|&m| !game.markets()[m].is_empty())
+        .map(|m| (gain(&game.markets()[m]), m))
+        .max_by(|a, b| a.0.total_cmp(&b.0))?;
+    let bid = rules.acquiring.minimum_opening_bid;
+    let medals = bid.saturating_sub(me.coins).div_ceil(rules.medals.coin_value);
+    if medals > me.medals || points - medals as f64 * medal_points < ctx.p.final_net_gain {
+        return None;
+    }
+    let action = if medals > 0 { Action::ExchangeMedalForCoins } else { Action::StartAuction { market, bid } };
+    legal.contains(&action).then_some(action)
 }
 
 fn best_final_total(game: &Game, me: PlayerId) -> u32 {
@@ -1233,6 +1265,36 @@ mod tests {
         let ask = |coins| overpay(&ctx, &game, &one(Asset::Horse), &one(Asset::Gladiator), coins, 0.0);
         assert!(ask(9) > p.max_overpay, "{}", ask(9));
         assert!(ask(0) <= p.max_overpay, "{}", ask(0));
+    }
+
+    /// The online game AEJPNM after its first `moves` moves.
+    fn aejpnm(moves: usize) -> Game {
+        let saved: serde_json::Value = serde_json::from_str(include_str!("../testdata/aejpnm.json")).unwrap();
+        let history: Vec<Action> = serde_json::from_value(saved["history"].clone()).unwrap();
+        Game::replay(Arc::new(GameConfig::embedded()), 4, saved["seed"].as_u64().unwrap(), &history[..moves]).unwrap()
+    }
+
+    /// The bot held 5 Gladiators and their star. Discarding one gave the star
+    /// to a rival who also had 5; its spare Horse cost nothing.
+    #[test]
+    fn closing_discards_keep_stars() {
+        let game = aejpnm(195);
+        let action = Core::new(1, Params::default()).choose(&game, &game.legal_actions());
+        assert_eq!(action, Action::DiscardAsset { asset: Asset::Horse });
+    }
+
+    /// One Ship short of a complete final event, with 3 coins and 4 medals: the
+    /// Ship is worth 5 points and the medal that pays for it 3.
+    #[test]
+    fn cashes_a_medal_for_the_last_token_of_the_final_event() {
+        let mut game = aejpnm(212);
+        let mut core = Core::new(1, Params::default());
+        let action = core.choose(&game, &game.legal_actions());
+        assert_eq!(action, Action::ExchangeMedalForCoins);
+        game.apply(action).unwrap();
+        let action = core.choose(&game, &game.legal_actions());
+        let Action::StartAuction { market, .. } = action else { panic!("{action:?}") };
+        assert!(game.markets()[market].contains(&Asset::Ship));
     }
 
     fn gain_for(p: &Params, game: &Game, who: PlayerId, from: PlayerId, to: PlayerId, t: &TradeTerms) -> f64 {
