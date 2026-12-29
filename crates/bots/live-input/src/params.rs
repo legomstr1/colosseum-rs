@@ -72,6 +72,18 @@ pub struct Params {
     /// helping a rival is a cost.
     pub rival_weight: f64,
     pub rival_free: f64,
+    /// While a player's final event isn't settled, their hand counts for every
+    /// event they could still go for: one this many expected points behind the
+    /// best weighs about a third as much (0 = only the best counts).
+    pub open_event_spread: f64,
+    /// A Joker is worth at least this many times the best missing token it
+    /// could stand in for (see `coin_worth`).
+    pub joker_worth: f64,
+    /// After this many refusals, don't ask that player for the same tokens
+    /// again this trading turn.
+    pub asks_per_token: usize,
+    /// Only make offers we would accept in the partner's place.
+    pub acceptable_offers: bool,
     /// How much of a star award's points a trade that wins or loses it
     /// counts for, on both sides (it can still change hands later). Tokens
     /// discarded and requested at the closing count stars the same way.
@@ -146,6 +158,10 @@ impl Default for Params {
             need_worth: 2.5,
             rival_weight: 0.5,
             rival_free: 2.0,
+            open_event_spread: 4.0,
+            joker_worth: 1.25,
+            asks_per_token: 1,
+            acceptable_offers: true,
             star_weight: 0.5,
             accept_gain: 1.0,
             money_trades: true,
