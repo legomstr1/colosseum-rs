@@ -46,7 +46,7 @@ const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 
 let config = null;
 let view = null;
 let ui = freshUi();
-let setup = { seats: ['human', 'live-input', 'live-input'], seed: '', more: false };
+let setup = { seats: ['human', 'live-input', 'live-input'], shuffle: true, seed: '', more: false };
 let handlers = [];
 let showPrograms = false;
 let showMarkets = false;
@@ -274,6 +274,9 @@ function renderSetup() {
       ${CREDITS}`);
 }
 
+// Some seats win more than others, so games seat everyone (bots too) at random unless this is off.
+const shuffleBox = (checked) => `<label class="check"><input type="checkbox" id="shuffle" ${checked ? 'checked' : ''}>Shuffle seats when the game starts</label>`;
+
 const nameField = () => `<label class="field">Your name<input class="input" id="pname" maxlength="24" placeholder="Name" value="${esc(savedName())}"></label>`;
 
 function localPanel() {
@@ -293,6 +296,7 @@ function localPanel() {
           <button class="btn" ${setup.seats.length >= max ? 'disabled' : ''} data-h="${on(() => { setup.seats.push(defaultBot()); render(); })}">Add player</button>
           <button class="btn" ${setup.seats.length <= min ? 'disabled' : ''} data-h="${on(() => { setup.seats.pop(); render(); })}">Remove</button>
         </div>
+        ${shuffleBox(setup.shuffle)}
         <button class="btn primary big" data-h="${on(startGame)}">Start game</button>
         <details id="menu-more" ${setup.more ? 'open' : ''}><summary>More options</summary>
           <label class="field">Seed<input class="input" id="seed" inputmode="numeric" placeholder="Random" value="${esc(setup.seed)}"></label></details>`;
@@ -454,7 +458,8 @@ function renderLobby(o) {
       <div class="card"><h3>Your name</h3><input class="input" id="pname" aria-label="Your name" maxlength="24" placeholder="Name" value="${esc(seated ? o.names[o.seat] : savedName())}"></div>
       <div class="card"><h3>Seats (${o.seats.length})</h3>
         <div style="display:flex;flex-direction:column;gap:10px">${rows}</div>
-        ${hosting ? `<div class="btns" style="margin-top:12px;justify-content:flex-start"><button class="btn small" ${o.seats.length >= max ? `disabled title="${max} players at most"` : ''} data-h="${on(() => o.addSeat())}">Add seat</button></div>` : ''}</div>
+        ${hosting ? `<div class="btns" style="margin-top:12px;justify-content:flex-start"><button class="btn small" ${o.seats.length >= max ? `disabled title="${max} players at most"` : ''} data-h="${on(() => o.addSeat())}">Add seat</button>${shuffleBox(o.shuffle)}</div>`
+    : o.shuffle ? '<div class="muted" style="margin-top:12px">Seats are shuffled when the game starts.</div>' : ''}</div>
       <div class="note" id="lobbynote">${note}</div>
       <div class="row"><button class="btn big" data-h="${on(leaveOnline)}">Leave</button><span class="spacer"></span>
         ${hosting ? `<button class="btn primary big" data-h="${on(() => o.startGame())}">Start game</button>` : ''}</div>`, 'lobby');
@@ -526,7 +531,7 @@ window.impresarioToast = (msg) => toast(msg);
 
 async function startGame() {
   const seed = setup.seed.trim();
-  const req = { seats: setup.seats };
+  const req = { seats: setup.seats, shuffle: setup.shuffle };
   if (seed !== '') req.seed = Number(seed);
   try {
     stopPlayback();
@@ -1209,7 +1214,7 @@ const SCORE_PARTS = [
   ['medals', 'Medals', 'Medals spent on the event'],
 ];
 // What to do after a game. Online, the first player to press Play again opens
-// a waiting room with everyone's seat kept; the others then join it.
+// a waiting room with the same group; the others then join it.
 function againButtons() {
   const small = (label, fn, cls = '') => `<button class="btn small ${cls}" data-h="${on(fn)}">${label}</button>`;
   if (view.replay) return '';
@@ -1219,7 +1224,7 @@ function againButtons() {
     : o.seat !== null ? small('Play again', () => o.playAgain(), 'primary') : '';
   return next + small('Leave', newGame);
 }
-// The same seats again, with a new seed.
+// The same players again, with a new seed.
 function playAgainLocal() {
   setup.seats = [...view.seats];
   setup.seed = '';
@@ -1716,7 +1721,7 @@ function render() {
       const el = document.getElementById(id);
       if (!el) continue;
       if (id !== 'seed') el.value = value;
-      if (focused) { el.focus(); el.setSelectionRange(from, to); }
+      if (focused) { el.focus(); if (from !== null) el.setSelectionRange(from, to); }
     }
     return;
   }
@@ -1763,6 +1768,11 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'replay-range') { gotoStep(Number(e.target.value)); return; }
+  if (e.target.id === 'shuffle') {
+    const o = window.impresarioOnline;
+    if (o) o.setShuffle(e.target.checked); else setup.shuffle = e.target.checked;
+    return;
+  }
   if (e.target.id === 'speed') { setSpeed(e.target.value); return; }
   if (e.target.id === 'pname') {
     // Already sitting in a waiting room: rename the seat.

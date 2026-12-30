@@ -43,3 +43,30 @@ impl Rng {
         }
     }
 }
+
+/// A random seating for `n` players in the game with this seed: entry `i` is
+/// who sits in seat `i`. Separate from the game's own RNG, so shuffling the
+/// seats doesn't change the deal or the dice.
+pub fn seat_order(n: usize, seed: u64) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..n).collect();
+    Rng::new(Rng::new(!seed).next_u64()).shuffle(&mut order);
+    order
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seat_order_is_fair() {
+        let mut counts = [[0; 4]; 4];
+        for seed in 0..4000 {
+            for (seat, who) in seat_order(4, seed).into_iter().enumerate() {
+                counts[who][seat] += 1;
+            }
+        }
+        // 1,000 expected in each, with a standard deviation of 27.
+        assert!(counts.iter().flatten().all(|c| (850..1150).contains(c)), "{counts:?}");
+        assert_eq!(seat_order(5, 9), seat_order(5, 9));
+    }
+}

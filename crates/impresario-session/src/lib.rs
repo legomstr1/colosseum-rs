@@ -9,6 +9,7 @@
 //! Which bots exist and where seeds come from differ between the two, so
 //! [`Api`] takes them as plain functions.
 
+use impresario_engine::rng::seat_order;
 use impresario_engine::agent::Agent;
 use impresario_engine::{Action, DieFace, Game, GameConfig, GameEvent, Phase, PlayerId, ScoreBreakdown};
 use serde::{Deserialize, Serialize};
@@ -435,6 +436,9 @@ pub struct SavedGame {
 struct NewGame {
     seats: Vec<SeatKind>,
     seed: Option<u64>,
+    /// Put the players in a random order, which the seed decides.
+    #[serde(default)]
+    shuffle: bool,
 }
 
 #[derive(Deserialize)]
@@ -566,7 +570,11 @@ impl Api {
     fn create(&mut self, req: NewGame) -> ApiResult {
         self.check_kinds(&req.seats)?;
         let seed = req.seed.unwrap_or_else(self.fresh_seed);
-        let mut session = Session::replay(self.config.clone(), self.bots, req.seats, seed, &[])
+        let mut seats = req.seats;
+        if req.shuffle {
+            seats = seat_order(seats.len(), seed).into_iter().map(|s| seats[s]).collect();
+        }
+        let mut session = Session::replay(self.config.clone(), self.bots, seats, seed, &[])
             .map_err(|e| err(400, e))?;
         let trail = session.run_bots();
         let id = format!(
@@ -773,6 +781,36 @@ mod tests {
             assert_eq!(v["seats"][1], "live-input");
             assert_eq!(v["history_len"], game.history().len());
         }
+    }
+
+    /// Shuffling follows the seed, and the save keeps the shuffled seats.
+    #[test]
+    fn new_games_shuffle_seats_when_asked() {
+        fn bot(_: SeatKind, seed: u64) -> Option<Bot> {
+            Some(Box::new(LiveInputAgent::new(seed)))
+        }
+        let kinds = vec![SeatKind::Human, SeatKind::LiveInput];
+        let mut api = Api::new(GameConfig::embedded(), kinds, bot, || 7);
+        let mut seat_of = |seed: u64, shuffle: Option<bool>| {
+            let mut req = serde_json::json!({ "seats": ["human", "live-input", "live-input"], "seed": seed });
+            if let Some(on) = shuffle {
+                req["shuffle"] = on.into();
+            }
+            let (status, body) = api.route("POST", "/api/games", &req.to_string());
+            assert_eq!(status, 200, "{body}");
+            let view: Value = serde_json::from_str(&body).unwrap();
+            let id = view["id"].as_str().unwrap();
+            let (_, save) = api.route("GET", &format!("/api/games/{id}/save"), "");
+            let save: Value = serde_json::from_str(&save).unwrap();
+            assert_eq!(save["seats"], view["seats"]);
+            let seats = save["seats"].as_array().unwrap();
+            assert_eq!(seats.iter().filter(|s| *s == "human").count(), 1);
+            seats.iter().position(|s| s == "human").unwrap()
+        };
+        let seats: Vec<usize> = (0..12).map(|seed| seat_of(seed, Some(true))).collect();
+        assert!((0..3).all(|s| seats.contains(&s)), "{seats:?}");
+        assert_eq!(seat_of(5, Some(true)), seats[5], "same seed, same seat");
+        assert!((0..12).all(|seed| seat_of(seed, None) == 0));
     }
 
     /// The view's token counts, the markets, the hands and the tokens out of
