@@ -166,6 +166,11 @@ impl<'p> Ctx<'p> {
     }
 
     fn expected_points(&self, def: &EventDef, assets: &Assets) -> f64 {
+        self.points_with_fill(def, assets, self.p.fill_per_round * self.rounds_left)
+    }
+
+    /// The event's points if at most `most` of its gaps get filled later.
+    fn points_with_fill(&self, def: &EventDef, assets: &Assets, most: f64) -> f64 {
         let gaps = missing(def, assets);
         let raw = gaps.total() as f64;
         let after_jokers = (raw - assets.count(Asset::Joker) as f64).max(0.0);
@@ -177,7 +182,7 @@ impl<'p> Ctx<'p> {
             let pool = self.pool[a.index()];
             fill += k as f64 * pool / (pool + self.rival_need[a.index()] + 1.0);
         }
-        let fill = (fill * after_jokers / raw).min(self.p.fill_per_round * self.rounds_left);
+        let fill = (fill * after_jokers / raw).min(most);
         points_with_missing(def, after_jokers - fill)
     }
 
@@ -283,7 +288,13 @@ pub(crate) fn plan_value(ctx: &Ctx, game: &Game, assets: &Assets) -> f64 {
 fn star_points(ctx: &Ctx, game: &Game, changed: &[(PlayerId, &Assets)]) -> f64 {
     let hand = |q: PlayerId| changed.iter().find(|c| c.0 == q).map_or(&game.player(q).assets, |c| c.1);
     let me = ctx.me;
-    let Some(def) = ctx.target(game, hand(me)).and_then(|id| game.config().event(id)) else { return 0.0 };
+    ctx.target(game, hand(me)).and_then(|id| game.config().event(id)).map_or(0.0, |def| star_points_for(ctx, game, def, changed))
+}
+
+/// The same for a given final event.
+fn star_points_for(ctx: &Ctx, game: &Game, def: &EventDef, changed: &[(PlayerId, &Assets)]) -> f64 {
+    let hand = |q: PlayerId| changed.iter().find(|c| c.0 == q).map_or(&game.player(q).assets, |c| c.1);
+    let me = ctx.me;
     let wanted = def.requirement_counts();
     let threshold = game.rules().stars.threshold;
     let held = game
@@ -360,7 +371,10 @@ pub(crate) fn coin_value(ctx: &Ctx, game: &Game) -> f64 {
             _ => return 0.0,
         }
     }
-    let s = slack(ctx, game) as f64;
+    let mut s = slack(ctx, game) as f64;
+    if game.round() >= p.short_from_round && !last_round(game) {
+        s -= p.coin_reserve;
+    }
     let short = if game.round() >= p.short_from_round { p.coin_short } else { p.coin_early_short };
     if s < 0.0 {
         short
@@ -659,18 +673,23 @@ impl Core {
 
     fn buy_final_event(&mut self, ctx: &Ctx, game: &Game, me: PlayerId, legal: &[Action]) -> Option<Action> {
         let p = game.player(me);
+        let shops = ctx.p.final_shop_keep > 0.0;
+        let worth = |d: &EventDef, cost: u32| {
+            if shops { final_event_worth(ctx, game, d, cost) } else { ctx.expected_points(d, &p.assets) }
+        };
         let best_now = p
             .programs
             .iter()
             .filter_map(|q| game.config().event(q.id))
-            .map(|d| event_points(d, &p.assets))
+            .filter(|d| fits(game, me, d))
+            .map(|d| if shops { worth(d, 0) } else { event_points(d, &p.assets) })
             .fold(0.0, f64::max);
         let mut options: Vec<(f64, &EventDef)> = ctx
             .tops
             .iter()
             .filter(|id| game.programs_for_sale().contains(id))
             .filter_map(|&id| game.config().event(id))
-            .map(|d| (ctx.expected_points(d, &p.assets), d))
+            .map(|d| (worth(d, d.cost), d))
             .collect();
         options.sort_by(|a, b| b.0.total_cmp(&a.0));
         let medal_coins = game.rules().medals.coin_value;
@@ -684,7 +703,8 @@ impl Core {
             }
             let short = def.cost.saturating_sub(p.coins);
             let medals_needed = short.div_ceil(medal_coins);
-            let medal_points = (medals_needed * game.rules().scoring.medal_bonus) as f64;
+            // `final_event_worth` has already taken off the medals.
+            let medal_points = if shops { 0.0 } else { (medals_needed * game.rules().scoring.medal_bonus) as f64 };
             if short > 0
                 && medals_needed <= p.medals
                 && pts - medal_points > best_now
@@ -1326,6 +1346,47 @@ fn open_for_final_event(ctx: &Ctx, game: &Game, legal: &[Action]) -> Option<Acti
     legal.contains(&action).then_some(action)
 }
 
+/// What buying `def` for `cost` in the final round should come to: its points,
+/// with stars, after the shop that helps it most, less the medals cashed for
+/// both. Each rival who opens a shop first may take the one we want, and then
+/// the next best has to do.
+fn final_event_worth(ctx: &Ctx, game: &Game, def: &EventDef, cost: u32) -> f64 {
+    let me = game.player(ctx.me);
+    let rules = game.rules();
+    let medal_points = rules.scoring.medal_bonus as f64;
+    let medals_for = |price: u32, coins: u32| price.saturating_sub(coins).div_ceil(rules.medals.coin_value);
+    let to_buy = medals_for(cost, me.coins);
+    if to_buy > me.medals {
+        return f64::NEG_INFINITY;
+    }
+    let coins = me.coins + to_buy * rules.medals.coin_value - cost;
+    let bid = rules.acquiring.minimum_opening_bid;
+    let to_open = medals_for(bid, coins);
+    let worth = |assets: &Assets| {
+        ctx.points_with_fill(def, assets, ctx.p.final_shop_fill) + star_points_for(ctx, game, def, &[(ctx.me, assets)])
+    };
+    let without = worth(&me.assets);
+    let mut shops: Vec<f64> = vec![];
+    if to_buy + to_open <= me.medals {
+        for batch in game.markets().iter().filter(|m| !m.is_empty()) {
+            let mut after = me.assets.clone();
+            batch.iter().filter(|a| !is_medal(**a)).for_each(|&a| after.add(a, 1));
+            let medals = medals_in(game, ctx.me, batch) as f64 - to_open as f64;
+            shops.push(worth(&after) + medals * medal_points);
+        }
+    }
+    shops.sort_by(|a, b| b.total_cmp(a));
+    let n = game.num_players();
+    let first = (ctx.me.0 + n - game.start_player().0) % n;
+    let keep = ctx.p.final_shop_keep.powi(first as i32);
+    let (mut value, mut left) = (0.0, 1.0);
+    for shop in shops.into_iter().take_while(|&v| v > without) {
+        value += left * keep * shop;
+        left *= 1.0 - keep;
+    }
+    value + left * without - to_buy as f64 * medal_points
+}
+
 fn best_final_total(game: &Game, me: PlayerId) -> u32 {
     let p = game.player(me);
     p.programs
@@ -1568,7 +1629,7 @@ mod tests {
         let p = Params::default();
         let config = Arc::new(GameConfig::embedded());
         let (mut token_counters, mut final_counters) = (0, 0);
-        for seed in 0..12u64 {
+        for seed in 0..24u64 {
             let mut game = Game::new(config.clone(), 4, seed).unwrap();
             let mut cores: Vec<Core> = (0..4).map(|i| Core::new(seed * 7 + i, p.clone())).collect();
             cores[0].p.acceptable_offers = false;
@@ -1698,6 +1759,35 @@ mod tests {
     #[test]
     fn equal_shows_are_settled_by_the_tokens_they_leave() {
         assert!(matches!(choice(&cdaqv0(285)), Action::ProduceEvent { program: 4, .. }));
+    }
+
+    /// Online game NDTEV7 after its first `moves` moves; the bot is player 4.
+    fn ndtev7(moves: usize) -> Game {
+        saved(include_str!("../testdata/ndtev7.json"), moves)
+    }
+
+    /// Final round: the bot is one token short of The Galleys of Apollo (38)
+    /// and two short of Legendary Lion Hunters (42), and an open shop has both
+    /// of those.
+    #[test]
+    fn the_final_event_counts_the_open_shops() {
+        let game = ndtev7(221);
+        assert_eq!(choice(&game), Action::BuyProgram { program: 25 });
+        let p = Params { final_shop_keep: 0.0, ..Params::default() };
+        let by_hand = Core::new(1, p).choose(&game, &game.legal_actions());
+        assert_eq!(by_hand, Action::BuyProgram { program: 24 });
+    }
+
+    /// Round 4: 8 coins for a spare Lion save it a medal in the final round,
+    /// where it needs money for its event and then for a shop. 6 don't.
+    #[test]
+    fn sells_a_spare_for_coins_the_final_round_needs() {
+        assert_ne!(choice(&ndtev7(182)), Action::AcceptTrade);
+        assert_eq!(choice(&ndtev7(184)), Action::AcceptTrade);
+        for before in [Params { coin_reserve: 0.0, ..Params::default() }, Params { accept_money_gain: 2.0, ..Params::default() }] {
+            let game = ndtev7(184);
+            assert_ne!(Core::new(1, before).choose(&game, &game.legal_actions()), Action::AcceptTrade);
+        }
     }
 
     fn choice(game: &Game) -> Action {

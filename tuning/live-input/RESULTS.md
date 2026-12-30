@@ -300,3 +300,44 @@ would take), half the bot from before. The weights are token, place.
 | rough people and the bot from before | 26.4% | 30.2% |
 | rough people and new bots | 25.5% | 26.9% |
 | new bots | 19.2% | 21.1% |
+
+## Final event and spare tokens for coins (online game NDTEV7, 2026-12-29)
+
+- **Final event:** the bot chose by its hand alone. It bought The Galleys of
+  Apollo (38), though an open shop had both tokens it lacked for Legendary Lion
+  Hunters (42). It now scores each event after the open shop that helps it most,
+  less the medals that the event and the shop cost (`final_event_worth`). Each
+  rival who picks first may take that shop (`final_shop_keep`).
+- **Lions:** it refused 8 coins for one of two spare Lions, then cashed two
+  medals in the final round. It thought it had 6 coins to spare because it
+  forgot the final round's shop. `coin_reserve` now holds back 4 coins when it
+  prices trades in round 4, and a money deal has to gain 1.5 points instead of 2
+  (`accept_money_gain`).
+
+The final event changes in about 8% of games. Where it did, 16 reshuffled
+finishes each: +2.3 points (se 0.5) over 127 purchases. `final_shop_keep` 0.65 to
+0.95 and `final_shop_fill` 0 to 0.4 came out about the same.
+
+Money deals, against the bot with only the final event fixed, half the field
+rough people, 4 or 5 players, 1000 games per block, paired by seed:
+
+| Version | Win % | Score |
+|---|---|---|
+| `accept_money_gain` 1.5 (three blocks) | +1.8 (se 0.8) | +0.47 (se 0.15) |
+| the same, `coin_reserve` 4 (two blocks) | +1.7 (se 1.0) | +0.36 (se 0.18) |
+| the same, `coin_reserve` 8 (three blocks) | +1.3 (se 0.8) | +0.20 (se 0.15) |
+| `accept_money_gain` 1.0, `coin_reserve` 4 (two blocks) | -0.2 (se 1.0) | -0.11 (se 0.20) |
+| `coin_reserve` 4 alone (three blocks) | +0.2 (se 0.5) | -0.10 (se 0.07) |
+| `reserve_final_auction` (the whole shop, in every plan) | -2.1 (se 1.2) | -0.39 (se 0.17) |
+
+Always selling at the price it had just asked for was tried and dropped: -0.3
+points (se 0.4) where it applied.
+
+Both changes against neither, on seeds not used to choose them, 2000 games each:
+
+| Field | Win %, before | Win %, after | Score |
+|---|---|---|---|
+| rough people and old bots | 27.1% | 28.3% | +0.32 (se 0.19) |
+| rough people and new bots | 23.6% | 25.5% | +0.74 (se 0.23) |
+| new bots | 19.5% | 20.7% | +0.98 (se 0.23) |
+| rough people, old and new bots, with the resting place fix (#25) in both | 23.5% | 23.9% | +0.55 (se 0.23) |
