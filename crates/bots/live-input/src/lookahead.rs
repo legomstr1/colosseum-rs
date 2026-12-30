@@ -69,7 +69,9 @@ pub(crate) fn second_thoughts(p: &Params, game: &Game, me: PlayerId, legal: &[Ac
     }
     let plain = Params {
         lookahead_games: 0,
-        dice_after_show: false, // slow, and small next to the choice at hand
+        // Slow, and small next to the choice at hand.
+        dice_after_show: false,
+        dice_medal_moves: false,
         offers_per_turn: p.offers_per_turn.min(p.lookahead_offers),
         money_offers_per_turn: p.money_offers_per_turn.min(p.lookahead_offers),
         ..p.clone()
