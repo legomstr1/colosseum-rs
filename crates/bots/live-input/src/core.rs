@@ -1697,7 +1697,8 @@ mod tests {
     /// (noble 0, the first listed) would go toward two players yet to produce.
     #[test]
     fn equal_noble_moves_are_settled_by_what_rivals_get() {
-        let game = jkm8rn(222);
+        let mut game = jkm8rn(222);
+        game.apply(Action::RollDice).unwrap();
         let emperor = |a: &Action| matches!(a, Action::MoveNoble { noble: 0, .. } | Action::MoveNobleCombined { noble: 0, .. });
         assert!(!emperor(&choice(&game)));
         let before = Params { dice_rival_weight: 0.0, ..Params::default() };
