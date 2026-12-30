@@ -50,16 +50,33 @@ pub struct Params {
     pub final_shop_keep: f64,
     /// Gaps we expect to fill in the final round besides that shop.
     pub final_shop_fill: f64,
+    /// Without `bid_per_point`: most coins over the minimum per Joker.
     pub joker_premium: u32,
     /// Final round: bid up to minimum + this times the batch's value.
     pub final_bid_mult: f64,
-    /// Before the final round, bid up batches worth at least this much.
+    /// Without `bid_per_point`: before the final round, bid up batches worth at
+    /// least this much.
     pub big_batch_gain: f64,
     pub big_batch_premium: u32,
     /// In the round before the final one, open a batch worth at least this
     /// much even when it eats into the final event's money, if cashing
     /// medals covers the shortfall (0 = never).
     pub medal_backed_gain: f64,
+    /// How much of a star award's worth in trades a batch that wins it counts
+    /// for (0 = batches don't count stars).
+    pub auction_star_weight: f64,
+    /// Before the final round, bid this many coins over the minimum per point
+    /// that a batch beats the best other one by, since winning it uses up our
+    /// turn to open (0 = go by `joker_premium` and `big_batch_gain` instead).
+    pub bid_per_point: f64,
+    /// Add this share of what the high bidder would gain by the batch over
+    /// their next best.
+    pub outbid_deny: f64,
+    /// Most coins over the minimum that `bid_per_point` may lead to.
+    pub bid_most: u32,
+    /// Final round: bid by how much a batch beats the best other one too, not
+    /// by its whole value.
+    pub final_edge: bool,
 
     // ------------------------------------------------------------ trading
     pub offers_per_turn: usize,
@@ -144,6 +161,9 @@ pub struct Params {
     /// has to produce costs, per spectator it brings them. Small enough only
     /// to settle ties.
     pub dice_rival_weight: f64,
+    /// Dice: judge the show a noble move leads to with its closing and first
+    /// production bonus, as when choosing a show, not by spectators alone.
+    pub dice_after_show: bool,
     /// Before the final round, producing a program for the first time is
     /// worth its lasting bonus times this many spectators now.
     pub fresh_program_weight: f64,
@@ -186,6 +206,11 @@ impl Default for Params {
             big_batch_gain: 8.0,
             big_batch_premium: 2,
             medal_backed_gain: 3.0,
+            auction_star_weight: 1.0,
+            bid_per_point: 1.0,
+            outbid_deny: 0.5,
+            bid_most: 8,
+            final_edge: true,
             offers_per_turn: 6,
             min_offer_gain: 0.6,
             partner_gain: 0.0,
@@ -218,6 +243,7 @@ impl Default for Params {
             coin_final: 0.03,
             dice_medal_weight: 100.0,
             dice_rival_weight: 0.005,
+            dice_after_show: true,
             fresh_program_weight: 2.0,
             show_token_weight: 2.0,
             show_place_weight: 2.0,

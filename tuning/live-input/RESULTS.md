@@ -361,3 +361,76 @@ them something and costs the other player nothing.
 |---|---|---|---|---|---|
 | old and new bots | 25.75% | 25.92% | +0.17 (se 0.05) | +0.03 (se 0.01) | 357 |
 | pushy bots | 25.72% | 25.93% | +0.21 (se 0.06) | +0.04 (se 0.01) | 373 |
+
+## Bids, and noble moves that look ahead (local game, 2026-12-30)
+
+`analyze --bots` tried every alternative to the bots' moves in a game a person
+won. What the costliest ones turned out to be:
+
+- **Bids:** the bot opened a batch and let a rival have it for 9, because it only
+  raised for a batch worth 8 points, whatever else was open and whoever wanted it.
+  It now pays 1 coin over the minimum per point by which the batch beats the best
+  other open one, plus half of what the high bidder would gain over their next
+  best (`bid_per_point` 1, `outbid_deny` 0.5, `bid_most` 8). In the final round it
+  bids by that edge too, not by the batch's whole value (`final_edge`). Batches
+  also count the stars they win, as trades do (`auction_star_weight` 1).
+- **Noble moves:** the bot took 5 spectators in round 1 and with them the lead, so
+  last place took a token from it. Moves are now judged by the show they lead to,
+  valued as when choosing a show (`dice_after_show`). Medals still come first.
+- **Trades:** its worst trade (a Scenery for a Comedian) was not misjudged. The
+  model gave the partner +0.3 and playouts agree. The 7 points went to a third
+  player, who otherwise buys that Comedian for 15 coins and is short of money in
+  the final round. Pricing that takes lookahead, so the bot still makes the trade.
+
+One new bot against old ones, paired by seed, on seeds not used for tuning:
+
+| Players | Games | Win %, before | Win %, after | Change | Score |
+|---|---|---|---|---|---|
+| 4 | 12,000 | 25.2% | 28.2% | +3.01 (se 0.43) | +0.88 (se 0.09) |
+| 4, other seeds | 12,000 | | | +2.74 (se 0.43) | +0.97 (se 0.09) |
+| 3 | 8,000 | 34.3% | 37.1% | +2.79 (se 0.54) | +0.72 (se 0.09) |
+| 5 | 8,000 | 19.9% | 23.9% | +3.98 (se 0.56) | +1.09 (se 0.13) |
+| 4, against new bots | 8,000 | 22.2% | 25.6% | +3.43 (se 0.53) | +1.00 (se 0.12) |
+| 4, half the field trades little and never for money | 8,000 | 28.0% | 30.1% | +2.04 (se 0.54) | +0.73 (se 0.11) |
+
+Checked again on fresh seeds, the finished bot against the published one (commit
+4357bc0), compiled side by side:
+
+| Players | Games | Win %, before | Win %, after | Change | Score |
+|---|---|---|---|---|---|
+| 4 | 10,000 | 24.9% | 27.8% | +2.88 (se 0.47) | +0.74 (se 0.10) |
+| 3 | 4,000 | 33.1% | 36.8% | +3.62 (se 0.76) | +1.02 (se 0.13) |
+| 5 | 4,000 | 20.3% | 24.7% | +4.38 (se 0.81) | +1.53 (se 0.19) |
+
+What each part adds, from taking it out of the final version (12,000 games, the
+"other seeds" above):
+
+| Without | Win % | Score |
+|---|---|---|
+| `final_edge` | -1.21 (se 0.16) | -0.43 (se 0.02) |
+| `dice_after_show` | -0.57 (se 0.21) | -0.08 (se 0.04) |
+| `auction_star_weight` | -0.52 (se 0.33) | -0.09 (se 0.07) |
+| `outbid_deny` | -0.21 (se 0.30) | -0.06 (se 0.06) |
+
+The last two are small: each came out ahead in every run with the rest in place,
+but within two standard errors.
+
+Tried and rejected, 4000 to 8000 games each:
+
+| Variant | Win % |
+|---|---|
+| `rival_weight` 0.75 instead of 0.5 | -0.70 (se 0.57) |
+| `rival_free` 0 instead of 2 | -5.30 (se 0.74) |
+| `rival_weight` 1, `rival_free` 1 | -4.72 (se 0.76) |
+| weighing a rival's gain by how close they are to winning (alone) | +0.02 (se 0.31), +0.52 (se 0.38) |
+| the same, with the new bids (two runs) | +0.8, -0.6 |
+| opening the batch a rival needs most, to deny it (alone) | +0.65 (se 0.42) |
+| the same, with the new bids (three runs) | -0.1, +0.4, +0.04 |
+| denying the high bidder in the final round too | about 0 |
+| counting only half of the best other batch before the final round | -2.8 |
+| counting 1.3 times the best other batch | -0.8 |
+
+`bid_per_point` 2 with `bid_most` 12 came out the same as 1 and 8.
+
+The bot still opens the batches the report faulted (moves 9, 60, 64, 164, 169): its
+own gain and a rival's need don't explain why the others were better.

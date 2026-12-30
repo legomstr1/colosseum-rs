@@ -16,7 +16,8 @@
 use crate::params::Params;
 use impresario_engine::rng::Rng;
 use impresario_engine::{Action, Asset, Assets, DieFace, EventDef, Game, Phase, PlayerId, Side, TradeTerms};
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) fn last_round(game: &Game) -> bool {
     game.round() >= game.rules().num_rounds
@@ -163,6 +164,16 @@ impl<'p> Ctx<'p> {
         let owned = owned_top(game, me, &tops);
         let for_sale = available.iter().copied().filter(|(id, _)| game.programs_for_sale().contains(id)).collect();
         Ctx { p, me, tops, w, pool, rival_need, rounds_left, spare_weight, committed: game.round() >= p.commit_round, owned, for_sale }
+    }
+
+    /// The same for a player answering an offer.
+    fn answering(p: &'p Params, game: &Game, who: PlayerId) -> Ctx<'p> {
+        let mut ctx = Ctx::new(p, game, who);
+        if last_round(game) && p.final_win_weight > 0.0 {
+            // Only points count now: a pile of spares must not add up to one.
+            ctx.spare_weight = 0.0;
+        }
+        ctx
     }
 
     fn expected_points(&self, def: &EventDef, assets: &Assets) -> f64 {
@@ -824,15 +835,9 @@ impl Core {
         let p = self.p.clone();
         let ctx = Ctx::new(&p, game, me);
         let pl = game.player(me);
-        let base = plan_value(&ctx, game, &pl.assets);
         let medal_points = game.rules().scoring.medal_bonus as f64;
         let medal_coins = game.rules().medals.coin_value;
-        let gain = |m: usize| {
-            let mut after = pl.assets.clone();
-            let batch = &game.markets()[m];
-            batch.iter().filter(|a| !is_medal(**a)).for_each(|&a| after.add(a, 1));
-            plan_value(&ctx, game, &after) - base + medals_in(game, me, batch) as f64 * medal_points
-        };
+        let gain = |m: usize| batch_gain(&ctx, game, m);
         let final_round = last_round(game);
         let min = game.rules().acquiring.minimum_opening_bid;
         let spare = slack(&ctx, game);
@@ -888,8 +893,17 @@ impl Core {
                 let g = gain(auction.market);
                 let jokers = game.markets()[auction.market].iter().filter(|a| **a == Asset::Joker).count() as u32;
                 let next = auction.high_bid + 1;
+                // Winning this one uses up our own turn to open another.
+                let edge = g - best_other_batch(&ctx, game, auction.market);
                 let max_pay = if final_round {
+                    let g = if p.final_edge { edge } else { g };
                     if g >= 1.0 { (min as f64 + p.final_bid_mult * g) as u32 } else { 0 }
+                } else if p.bid_per_point > 0.0 {
+                    let rival = Ctx::new(&p, game, auction.high_bidder);
+                    let theirs = batch_gain(&rival, game, auction.market) - best_other_batch(&rival, game, auction.market);
+                    let extra = p.bid_per_point * (edge + p.outbid_deny * theirs.max(0.0));
+                    let purse = if game.round() >= p.short_from_round { spare.max(0) as u32 } else { u32::MAX };
+                    if extra >= 1.0 { min + (extra as u32).min(p.bid_most).min(purse) } else { 0 }
                 } else if jokers > 0 {
                     min + (spare.max(0) as u32).min(p.joker_premium * jokers)
                 } else if g >= p.big_batch_gain {
@@ -966,7 +980,7 @@ impl Core {
         let refused = refused_offers(game);
         let mut best: Option<Candidate> = None;
         for q in game.players().iter().filter(|q| q.id != me) {
-            let their_ctx = Ctx::new(&p, game, q.id);
+            let their_ctx = Ctx::answering(&p, game, q.id);
             let their_base = plan_value(&their_ctx, game, &q.assets);
             let their_cv = coin_value(&their_ctx, game);
             let stars_now = (star_points(&ctx, game, &[]), star_points(&their_ctx, game, &[]));
@@ -1086,11 +1100,7 @@ impl Core {
             return Action::RejectTrade;
         }
         after.add_all(&t.give);
-        let mut ctx = Ctx::new(&p, game, me);
-        if last_round(game) && p.final_win_weight > 0.0 {
-            // Only points count now: a pile of spares must not add up to one.
-            ctx.spare_weight = 0.0;
-        }
+        let ctx = Ctx::answering(&p, game, me);
         let coins = t.give_coins as i64 - t.receive_coins as i64;
         let mut theirs = game.player(offer.from).assets.clone();
         theirs.remove_all(&t.give);
@@ -1212,7 +1222,9 @@ impl Core {
             .iter()
             .any(|a| matches!(a, Action::MoveNoble { .. } | Action::MoveNobleCombined { .. }));
         if dice_moves {
-            let (_, a) = best_dice_line(game, me, final_round, 2, self.p.dice_medal_weight, &RivalNobles::new(&self.p, game, me));
+            let shows = (self.p.dice_after_show && !final_round).then(|| ShowWorth::new(&self.p, game, me));
+            let goal = DiceGoal { medal_weight: self.p.dice_medal_weight, rivals: RivalNobles::new(&self.p, game, me), shows };
+            let (_, a) = best_dice_line(game, me, final_round, 2, &goal);
             return a.expect("dice moves are legal");
         }
         if final_round {
@@ -1235,8 +1247,7 @@ impl Core {
             }
         }
         let pl = game.player(me);
-        let bonus = self.p.fresh_program_weight * game.rules().scoring.previous_program_bonus as f64;
-        let after = (!final_round && self.p.show_token_weight + self.p.show_place_weight > 0.0).then(|| AfterShow::new(&self.p, game, me));
+        let worth = (!final_round).then(|| ShowWorth::new(&self.p, game, me));
         legal
             .iter()
             .filter_map(|a| match a {
@@ -1244,9 +1255,8 @@ impl Core {
                     let medals = if final_round { game.event_medals(me) } else { 0 };
                     let pv = game.event_preview(me, *program, medals)?;
                     let fresh = pl.programs.iter().any(|q| q.id == *program && !q.produced);
-                    let v = pv.breakdown.total() as f64
-                        + if fresh && !final_round { bonus } else { 0.0 }
-                        + after.as_ref().map_or(0.0, |s| s.value(pv.breakdown.total(), &pv.used));
+                    let total = pv.breakdown.total();
+                    let v = worth.as_ref().map_or(total as f64, |w| w.value(*program, total, fresh, &pv.used));
                     Some((v, a.clone()))
                 }
                 _ => None,
@@ -1418,10 +1428,56 @@ impl<'a> AfterShow<'a> {
     }
 }
 
+/// What a show before the final round is worth, in spectators: those it draws,
+/// what a first production adds later, and what follows at the closing.
+struct ShowWorth<'a> {
+    fresh_bonus: f64,
+    after: Option<AfterShow<'a>>,
+    /// What follows each (program, spectators) worked out so far: many noble
+    /// moves lead to the same show.
+    known: RefCell<HashMap<(u8, u32), f64>>,
+}
+
+impl<'a> ShowWorth<'a> {
+    fn new(p: &'a Params, game: &'a Game, me: PlayerId) -> Self {
+        ShowWorth {
+            fresh_bonus: p.fresh_program_weight * game.rules().scoring.previous_program_bonus as f64,
+            after: (p.show_token_weight + p.show_place_weight > 0.0).then(|| AfterShow::new(p, game, me)),
+            known: RefCell::default(),
+        }
+    }
+
+    fn value(&self, program: u8, spectators: u32, fresh: bool, used: &Assets) -> f64 {
+        let after = self.after.as_ref().map_or(0.0, |s| {
+            *self.known.borrow_mut().entry((program, spectators)).or_insert_with(|| s.value(spectators, used))
+        });
+        spectators as f64 + if fresh { self.fresh_bonus } else { 0.0 } + after
+    }
+}
+
 /// Whether a token in a market is as good as a medal: an Emperor becomes one
 /// on the spot, and a SpecialEvent can be exchanged for one later.
 fn is_medal(a: Asset) -> bool {
     matches!(a, Asset::Emperor | Asset::SpecialEvent)
+}
+
+/// What the tokens in an open market are worth to `ctx.me`, stars and medals
+/// included.
+fn batch_gain(ctx: &Ctx, game: &Game, market: usize) -> f64 {
+    let batch = &game.markets()[market];
+    let now = &game.player(ctx.me).assets;
+    let mut after = now.clone();
+    batch.iter().filter(|a| !is_medal(**a)).for_each(|&a| after.add(a, 1));
+    let stars = star_points(ctx, game, &[(ctx.me, &after)]) - star_points(ctx, game, &[]);
+    plan_value(ctx, game, &after) - plan_value(ctx, game, now)
+        + ctx.p.auction_star_weight * star_weight(ctx.p, game) * stars
+        + (medals_in(game, ctx.me, batch) * game.rules().scoring.medal_bonus) as f64
+}
+
+/// The best `batch_gain` among the other open markets, or 0.
+fn best_other_batch(ctx: &Ctx, game: &Game, market: usize) -> f64 {
+    let others = (0..game.markets().len()).filter(|&m| m != market && !game.markets()[m].is_empty());
+    others.map(|m| batch_gain(ctx, game, m)).fold(0.0, f64::max)
 }
 
 /// How many medals a market batch is good for to `me`. An Emperor needs one in
@@ -1523,7 +1579,15 @@ fn best_final_total(game: &Game, me: PlayerId) -> u32 {
         .unwrap_or(0)
 }
 
-fn dice_value(game: &Game, me: PlayerId, final_round: bool, medal_w: f64) -> f64 {
+/// What moving nobles is for.
+struct DiceGoal<'a> {
+    medal_weight: f64,
+    rivals: RivalNobles,
+    /// Judge shows as when choosing one, not just by their spectators.
+    shows: Option<ShowWorth<'a>>,
+}
+
+fn dice_value(game: &Game, me: PlayerId, final_round: bool, goal: &DiceGoal) -> f64 {
     if final_round {
         return best_final_total(game, me) as f64;
     }
@@ -1531,11 +1595,13 @@ fn dice_value(game: &Game, me: PlayerId, final_round: bool, medal_w: f64) -> f64
     let best = p
         .programs
         .iter()
-        .filter_map(|q| game.event_preview(me, q.id, 0))
-        .map(|pv| pv.breakdown.total())
-        .max()
-        .unwrap_or(0) as f64;
-    p.medals as f64 * medal_w + best
+        .filter_map(|q| Some((q, game.event_preview(me, q.id, 0)?)))
+        .map(|(q, pv)| {
+            let total = pv.breakdown.total();
+            goal.shows.as_ref().map_or(total as f64, |s| s.value(q.id, total, !q.produced, &pv.used))
+        })
+        .fold(f64::NEG_INFINITY, f64::max);
+    p.medals as f64 * goal.medal_weight + if best.is_finite() { best } else { 0.0 }
 }
 
 /// What nobles are worth to the rivals who still have to produce this round.
@@ -1578,11 +1644,11 @@ impl RivalNobles {
     }
 }
 
-fn best_dice_line(game: &Game, me: PlayerId, final_round: bool, depth: u32, medal_w: f64, rivals: &RivalNobles) -> (f64, Option<Action>) {
+fn best_dice_line(game: &Game, me: PlayerId, final_round: bool, depth: u32, goal: &DiceGoal) -> (f64, Option<Action>) {
     let still_rolling = matches!(game.phase(), Phase::Producing(pr) if pr.used.iter().any(|u| !u))
         && game.current_player() == Some(me);
     if depth == 0 || !still_rolling {
-        return (dice_value(game, me, final_round, medal_w) - rivals.cost(game), None);
+        return (dice_value(game, me, final_round, goal) - goal.rivals.cost(game), None);
     }
     let mut best = (f64::NEG_INFINITY, None);
     for a in game.legal_actions() {
@@ -1593,7 +1659,7 @@ fn best_dice_line(game: &Game, me: PlayerId, final_round: bool, depth: u32, meda
         if next.apply(a.clone()).is_err() {
             continue;
         }
-        let (v, _) = best_dice_line(&next, me, final_round, depth - 1, medal_w, rivals);
+        let (v, _) = best_dice_line(&next, me, final_round, depth - 1, goal);
         if v > best.0 {
             best = (v, Some(a));
         }
@@ -1811,13 +1877,14 @@ mod tests {
         assert_eq!(choice(&jkm8rn(150)), Action::PassAuctions);
     }
 
+    /// What a trade is worth to `who`, judged as when answering an offer.
     fn gain_for(p: &Params, game: &Game, who: PlayerId, from: PlayerId, to: PlayerId, t: &TradeTerms) -> f64 {
         let (mut a, mut b) = (game.player(from).assets.clone(), game.player(to).assets.clone());
         assert!(a.remove_all(&t.give) && b.remove_all(&t.receive));
         a.add_all(&t.receive);
         b.add_all(&t.give);
         let coins = t.receive_coins as i64 - t.give_coins as i64;
-        let ctx = Ctx::new(p, game, who);
+        let ctx = Ctx::answering(p, game, who);
         trade_gain(&ctx, game, &[(from, &a), (to, &b)], if who == from { coins } else { -coins })
     }
 

@@ -1,4 +1,4 @@
-//! Decisions the bot got wrong in its first online games against people.
+//! Decisions the bot got wrong in games against people.
 
 use impresario_bot_live_input::{CoreAgent, Params};
 use impresario_engine::agent::Agent;
@@ -8,6 +8,7 @@ use std::sync::Arc;
 const GAME_1: &str = include_str!("fixtures/online_game_1.json");
 const GAME_2: &str = include_str!("fixtures/online_game_2.json");
 const GAME_3: &str = include_str!("fixtures/online_game_3.json");
+const LOCAL_1: &str = include_str!("fixtures/local_game_1.json");
 
 /// What the bot does after the first `step` actions, when `seat` is to act.
 fn decide(save: &str, step: usize, seat: usize) -> Action {
@@ -86,4 +87,26 @@ fn does_not_ask_for_a_token_and_a_pile_of_coins() {
     let action = decide(GAME_1, 16, 2);
     let Action::ProposeTrade { terms, .. } = &action else { panic!("chose {action:?}") };
     assert!(terms.receive_coins <= 2, "chose {action:?}");
+}
+
+/// Round 4: the bot opened a Torch, a Priest and a Decoration at 8 and let a
+/// rival have them for 9. No other market was worth as much to it, and the
+/// rival gained far more by them than by their next best.
+#[test]
+fn raises_for_the_batch_it_opened_when_a_rival_needs_it() {
+    let old = Params { bid_per_point: 0.0, ..Params::default() };
+    assert_eq!(decide_with(old, LOCAL_1, 167, 3), Action::PassBid);
+    assert_eq!(decide(LOCAL_1, 167, 3), Action::Bid { amount: 10 });
+}
+
+/// Round 1: moving the Consul (noble 2) into its arena drew 5 spectators, but
+/// a show that big puts the bot in the lead, and last place takes a token from
+/// the leader. A smaller show wins more games.
+#[test]
+fn noble_moves_look_ahead_to_the_closing() {
+    let consul = |a: Action| matches!(a, Action::MoveNoble { noble: 2, .. });
+    let old = Params { dice_after_show: false, ..Params::default() };
+    assert!(consul(decide_with(old, LOCAL_1, 39, 1)));
+    let action = decide(LOCAL_1, 39, 1);
+    assert!(!consul(action.clone()), "chose {action:?}");
 }
