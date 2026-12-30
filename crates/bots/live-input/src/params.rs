@@ -45,6 +45,11 @@ pub struct Params {
     /// Final round: also open a batch that adds at least this many points to
     /// our event (stars included, spares not) after the medals it costs.
     pub final_net_gain: f64,
+    /// Final event: chance that a shop we want is still open after each rival
+    /// who picks before us (0 = ignore the open shops when buying the event).
+    pub final_shop_keep: f64,
+    /// Gaps we expect to fill in the final round besides that shop.
+    pub final_shop_fill: f64,
     pub joker_premium: u32,
     /// Final round: bid up to minimum + this times the batch's value.
     pub final_bid_mult: f64,
@@ -110,6 +115,9 @@ pub struct Params {
     /// before it, a short plan values coins at `coin_early_short`.
     pub short_from_round: u32,
     pub coin_early_short: f64,
+    /// From `short_from_round` until the final round, keep this many coins for
+    /// the final round's shop when working out what a coin is worth.
+    pub coin_reserve: f64,
     /// Accept offers involving money only when worth at least this much.
     pub accept_money_gain: f64,
     /// Value of a coin when money is plentiful.
@@ -154,6 +162,8 @@ impl Default for Params {
             open_gain: 0.5,
             final_open_gain: 3.0,
             final_net_gain: 1.0,
+            final_shop_keep: 0.8,
+            final_shop_fill: 0.2,
             joker_premium: 8,
             final_bid_mult: 3.0,
             big_batch_gain: 8.0,
@@ -181,7 +191,8 @@ impl Default for Params {
             coin_short: 0.5,
             short_from_round: 4,
             coin_early_short: 0.15,
-            accept_money_gain: 2.0,
+            coin_reserve: 4.0,
+            accept_money_gain: 1.5,
             coin_rich: 0.08,
             coin_margin: 12.0,
             coin_final: 0.03,
