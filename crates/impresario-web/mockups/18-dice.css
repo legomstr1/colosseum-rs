@@ -1,0 +1,31 @@
+/* Mockup 18: dice that turn on and off, and faded nobles that show their gain. */
+.dicepair.toggles { gap: 26px; }
+.toggles .bigdie { transition: transform .12s, background .12s; }
+.toggles .bigdie:not(.used):hover { border-color: var(--pc); }
+/* On: filled in the player's color and lifted, the same in light and dark. */
+.toggles .bigdie.on {
+  background: var(--pc); border-color: var(--pc); transform: translateY(-7px);
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--pc) 60%, #000), 0 0 0 5px color-mix(in srgb, var(--pc) 28%, transparent);
+}
+.toggles .bigdie.on .roman { color: #fff; }
+.toggles.none .bigdie { animation: ask 1.8s ease-in-out infinite; }
+@keyframes ask { 50% { box-shadow: 0 4px 0 var(--die-edge), 0 0 0 6px color-mix(in srgb, var(--pc) 30%, transparent); } }
+
+/* A noble already on the square stays clickable: the move takes the edge. */
+.sq .nobles ~ .ghosts { inset: 0 0 0 66%; }
+.sq .nobles ~ .ghosts .gmove { padding: 0 3px 4px 0; }
+.sq .nobles ~ .ghosts .gmove .noble { width: 100%; }
+
+.gain {
+  position: absolute; z-index: 3; left: 50%; bottom: 4px; transform: translateX(-50%); pointer-events: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: 999px; font-size: 12px; font-weight: 750; line-height: 1.35;
+  background: var(--good); color: var(--bg);
+}
+.gain.down { background: var(--bad); }
+.gain.medal { background: var(--ink); color: var(--bg); padding: 3px 6px; }
+.sq .nobles ~ .ghosts .gain { left: auto; right: calc(100% + 1px); bottom: 4px; transform: none; }
+.pscore.next { background: var(--good); color: var(--bg); }
+.pcard.off .pscore { opacity: 1; }
+.pcard.off:has(.pscore) { opacity: .8; }
+@media (max-width: 899px) { .gain { font-size: 10px; padding: 0 3px; bottom: 1px; } }
+@media (prefers-reduced-motion: reduce) { .toggles.none .bigdie { animation: none; } .toggles .bigdie { transition: none; } }

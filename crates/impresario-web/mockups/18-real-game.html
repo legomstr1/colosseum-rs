@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Impresario dice mockups</title>
+  <meta name="claude:search" content="A playable mockup of one turn of the board game Impresario on its real page: a ring-shaped board, player seats and programs. Roll, tap dice on and off, and see what each noble move is worth before making it.">
+  <script>
+    // Before the first paint, so a dark page never flashes light. app.js calls it after a change.
+    function applyTheme() {
+      let pick = 'auto';
+      try { pick = localStorage.getItem('impresario.theme') || pick; } catch { /* storage blocked */ }
+      const dark = pick === 'dark' || (pick !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      return pick;
+    }
+    applyTheme();
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+  </script>
+  <link rel="stylesheet" href="../static/style.css">
+  <link rel="stylesheet" href="18-dice.css">
+</head>
+<body>
+  <div id="app"></div>
+  <dialog id="feedback" class="fb" aria-labelledby="fb-title"></dialog>
+  <div id="toast" class="toast" hidden></div>
+  <script src="../static/icons.js"></script>
+  <script src="18-position.js"></script>
+  <script src="18-server.js"></script>
+  <script src="../static/app.js"></script>
+  <script src="18-dice.js"></script>
+</body>
+</html>
