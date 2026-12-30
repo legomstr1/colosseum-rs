@@ -15,7 +15,7 @@ cargo test -p impresario-engine <name>              # run tests whose names matc
 cargo clippy --workspace --all-targets
 cargo run -p impresario-cli -- play --players human,live-input,live-input [--seed N]
 cargo run -p impresario-cli -- sim --players live-input,live-input,live-input --games 200
-cargo run --release -p impresario-cli -- analyze game.json   # report on a saved game (--seat N, --games N)
+cargo run --release -p impresario-cli -- analyze game.json   # report on a saved game (--seat N, --games N, --bots: also the bots' mistakes)
 cargo run -p impresario-cli -- --data data play     # load YAML from disk instead of the embedded copy
 cargo run -p impresario-web                         # browser GUI at http://127.0.0.1:8080
 crates/impresario-wasm/build.sh                     # serverless GUI (WebAssembly) into dist/; serve it statically

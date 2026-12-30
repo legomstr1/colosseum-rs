@@ -51,6 +51,9 @@ enum Command {
         /// Games to play out per position. More is slower and less noisy.
         #[arg(long, default_value_t = 200, value_parser = clap::value_parser!(u64).range(20..))]
         games: u64,
+        /// Also look for better moves the bots had (takes several minutes).
+        #[arg(long)]
+        bots: bool,
     },
 }
 
@@ -90,7 +93,7 @@ fn main() {
     }) {
         Command::Play { players } => play(config, &players, seed),
         Command::Sim { players, games } => simulate(config, &players, games, seed),
-        Command::Analyze { file, seat, games } => analyze::run(config, &file, seat, games).map(|r| print!("{r}")),
+        Command::Analyze { file, seat, games, bots } => analyze::run(config, &file, seat, games, bots).map(|r| print!("{r}")),
     };
     if let Err(e) = result {
         eprintln!("{e}");

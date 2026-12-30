@@ -5,12 +5,12 @@
 //! the bot in every seat, so they assume bot-level play from there on.
 
 use impresario_bot_live_input::LiveInputAgent;
-use impresario_engine::agent::{play_out, Agent};
+use impresario_engine::agent::Agent;
 use impresario_engine::event::{PhaseKind, ScoreBreakdown};
 use impresario_engine::{Action, Assets, Game, GameConfig, GameEvent, Phase, PlayerId, TradeTerms};
 use std::fmt::Write;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 /// Decisions listed, and turning points outside the player's control.
@@ -30,11 +30,27 @@ struct Save {
     history: Vec<Action>,
 }
 
-/// One simulated finish: whether the player won, and their lead over the best rival.
-type Finish = (bool, i64);
+/// With `--bots`: alternatives to the bots' moves get a quick look with this
+/// many games each, and the most promising are rechecked.
+const SCREEN_GAMES: u64 = 32;
+const BOT_RECHECKED: usize = 12;
+/// Points of lead are less noisy than wins, so screening counts them too.
+const LEAD_WEIGHT: f64 = 0.03;
+
+/// One simulated finish, for one player.
+struct Finish {
+    won: bool,
+    /// Their best show minus the best rival's.
+    lead: i64,
+    /// Their best show: its program and score.
+    program: u8,
+    score: ScoreBreakdown,
+}
 
 /// A decision where the player and the bot differ, or a trade answer turned around.
 struct Fork {
+    step: usize,
+    actor: PlayerId,
     round: u32,
     before: Game,
     played: Action,
@@ -43,12 +59,14 @@ struct Fork {
 }
 
 /// What the played action gained over the other one.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Swing {
     win: f64,
     /// Standard error of `win`.
     error: f64,
     lead: f64,
+    /// Where the player's own best show gained or lost points.
+    detail: String,
 }
 
 impl Swing {
@@ -71,7 +89,7 @@ struct Turn {
     after: f64,
 }
 
-pub fn run(config: Arc<GameConfig>, file: &Path, seat: Option<usize>, games: u64) -> Result<String, String> {
+pub fn run(config: Arc<GameConfig>, file: &Path, seat: Option<usize>, games: u64, bots: bool) -> Result<String, String> {
     let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let save: Save = serde_json::from_str(&text).map_err(|e| format!("{} is not a saved game: {e}", file.display()))?;
     let n = save.seats.len();
@@ -80,10 +98,10 @@ pub fn run(config: Arc<GameConfig>, file: &Path, seat: Option<usize>, games: u64
         Some(s) => return Err(format!("there is no seat {s}: the game has {n} players")),
         None => PlayerId(save.seats.iter().position(|s| s == "human").unwrap_or(0)),
     };
-    report(config, &save, me, games)
+    report(config, &save, me, games, bots)
 }
 
-fn report(config: Arc<GameConfig>, save: &Save, me: PlayerId, games: u64) -> Result<String, String> {
+fn report(config: Arc<GameConfig>, save: &Save, me: PlayerId, games: u64, bots: bool) -> Result<String, String> {
     let n = save.seats.len();
     let mut game = Game::new(config, n, save.seed).map_err(|e| e.to_string())?;
     let mut advisor = LiveInputAgent::new(1);
@@ -91,6 +109,7 @@ fn report(config: Arc<GameConfig>, save: &Save, me: PlayerId, games: u64) -> Res
     let mut checkpoints: Vec<Checkpoint> = Vec::new();
     let mut turns: Vec<Turn> = Vec::new();
     let mut forks: Vec<Fork> = Vec::new();
+    let mut bot_forks: Vec<Fork> = Vec::new();
     let mut phase = None;
     let mut turn_events: Vec<GameEvent> = Vec::new();
     let mut turn_start = None;
@@ -127,9 +146,21 @@ fn report(config: Arc<GameConfig>, save: &Save, me: PlayerId, games: u64) -> Res
             if let Some(other) = other.filter(|_| game.is_legal(played)) {
                 let swing = compare(&game, played, &other, me, games, 0);
                 if swing.win != 0.0 {
-                    forks.push(Fork { round, before: game.clone(), played: played.clone(), other, swing });
+                    forks.push(Fork { step, actor, round, before: game.clone(), played: played.clone(), other, swing });
                 }
             }
+        }
+
+        if bots && actor != me && save.seats[actor.0] != "human" && game.is_legal(played) {
+            bot_forks.extend(alternatives(&game, played).into_iter().map(|other| Fork {
+                step,
+                actor,
+                round,
+                before: game.clone(),
+                played: played.clone(),
+                other,
+                swing: Swing { win: 0.0, error: 0.0, lead: 0.0, detail: String::new() },
+            }));
         }
 
         let events = game
@@ -170,7 +201,8 @@ fn report(config: Arc<GameConfig>, save: &Save, me: PlayerId, games: u64) -> Res
         eprint!("\rrechecking {}  ", i + 1);
         f.swing = compare(&f.before, &f.played, &f.other, me, games * RECHECK_FACTOR, games);
     }
-    eprintln!("\r                    \r");
+    let bot_forks = bots.then(|| bot_mistakes(bot_forks, games));
+    eprintln!("\r                              \r");
     forks.retain(|f| f.swing.is_clear());
     forks.sort_by(|a, b| b.swing.win.abs().total_cmp(&a.swing.win.abs()));
     forks.truncate(DECISIONS);
@@ -179,7 +211,65 @@ fn report(config: Arc<GameConfig>, save: &Save, me: PlayerId, games: u64) -> Res
     turns.sort_by(|a, b| (b.after - b.before).abs().total_cmp(&(a.after - a.before).abs()));
     turns.truncate(TURNING_POINTS);
 
-    Ok(render(&game, save, me, games, &shows, &checkpoints, &turns, &forks))
+    Ok(render(&game, save, me, games, &shows, &checkpoints, &turns, &forks, bot_forks.as_deref()))
+}
+
+// ---- The bots' moves ---------------------------------------------------------
+
+/// The legal moves a bot could have made instead, less the ones that only
+/// repeat others (every bid amount) or are never worth it. Trade offers are
+/// open-ended, so other offers aren't among them.
+fn alternatives(game: &Game, played: &Action) -> Vec<Action> {
+    let legal = game.legal_actions();
+    let lowest = |pick: fn(&Action) -> Option<u32>| legal.iter().filter_map(pick).min();
+    let lowest_bid = lowest(|a| if let Action::Bid { amount } = a { Some(*amount) } else { None });
+    let lowest_opening = lowest(|a| if let Action::StartAuction { bid, .. } = a { Some(*bid) } else { None });
+    legal
+        .iter()
+        .filter(|a| *a != played)
+        .filter(|a| match a {
+            Action::Bid { amount } => Some(*amount) == lowest_bid && !matches!(played, Action::Bid { .. }),
+            Action::StartAuction { bid, .. } => Some(*bid) == lowest_opening,
+            Action::MedalMoveNoble { .. } => game.is_last_round(),
+            Action::ProduceEvent { medals, .. } => *medals == 0,
+            Action::SkipEvent => false,
+            _ => true,
+        })
+        .cloned()
+        .collect()
+}
+
+/// The bots' moves that did clearly worse than an alternative, worst first.
+fn bot_mistakes(mut forks: Vec<Fork>, games: u64) -> Vec<Fork> {
+    eprint!("\rchecking {} bot moves  ", forks.len());
+    let screened = parallel(&forks, |f| compare_here(f, SCREEN_GAMES, 0));
+    for (f, swing) in forks.iter_mut().zip(screened) {
+        f.swing = swing;
+    }
+    let promise = |f: &Fork| -(f.swing.win + LEAD_WEIGHT * f.swing.lead);
+    forks.sort_by(|a, b| promise(b).total_cmp(&promise(a)));
+    // The best alternative to each move, and each alternative once a round:
+    // cashing in a token is open at every step.
+    let mut kept: Vec<Fork> = Vec::new();
+    for f in forks {
+        let seen = |k: &Fork| k.step == f.step || (k.actor, k.round, &k.other) == (f.actor, f.round, &f.other);
+        if promise(&f) > 0.0 && kept.len() < BOT_RECHECKED && !kept.iter().any(seen) {
+            kept.push(f);
+        }
+    }
+    let rechecked = parallel(&kept, |f| compare_here(f, games * RECHECK_FACTOR, SCREEN_GAMES));
+    for (f, swing) in kept.iter_mut().zip(rechecked) {
+        f.swing = swing;
+    }
+    kept.retain(|f| f.swing.win < 0.0 && f.swing.is_clear());
+    kept.sort_by(|a, b| a.swing.win.total_cmp(&b.swing.win));
+    kept
+}
+
+/// `compare` on the current thread, for running many side by side.
+fn compare_here(f: &Fork, games: u64, offset: u64) -> Swing {
+    let play = |a: &Action| (0..games).map(|i| finish(&f.before, Some(a), f.actor, offset + i)).collect::<Vec<_>>();
+    swing(&play(&f.played), &play(&f.other))
 }
 
 // ---- Simulation ------------------------------------------------------------
@@ -188,62 +278,114 @@ fn report(config: Arc<GameConfig>, save: &Save, me: PlayerId, games: u64) -> Res
 /// Finish `i` always gets the same luck, so two actions can be compared game
 /// by game. `offset` picks a different set of games.
 fn finishes(game: &Game, first: Option<&Action>, me: PlayerId, games: u64, offset: u64) -> Vec<Finish> {
-    let next = AtomicU64::new(0);
+    let luck: Vec<u64> = (offset..offset + games).collect();
+    parallel(&luck, |&l| finish(game, first, me, l))
+}
+
+/// `f` of every item, in order, on every core.
+fn parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let next = AtomicUsize::new(0);
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let mut all: Vec<(u64, Finish)> = std::thread::scope(|s| {
+    let mut all: Vec<(usize, R)> = std::thread::scope(|s| {
         let handles: Vec<_> = (0..workers)
             .map(|_| {
                 s.spawn(|| {
                     let mut out = Vec::new();
-                    loop {
-                        let i = next.fetch_add(1, Ordering::Relaxed);
-                        if i >= games {
-                            return out;
-                        }
-                        out.push((i, finish(game, first, me, offset + i)));
+                    while let Some((i, item)) = Some(next.fetch_add(1, Ordering::Relaxed)).and_then(|i| Some((i, items.get(i)?))) {
+                        out.push((i, f(item)));
                     }
+                    out
                 })
             })
             .collect();
         handles.into_iter().flat_map(|h| h.join().expect("a playout failed")).collect()
     });
     all.sort_unstable_by_key(|(i, _)| *i);
-    all.into_iter().map(|(_, f)| f).collect()
+    all.into_iter().map(|(_, r)| r).collect()
 }
 
 fn finish(game: &Game, first: Option<&Action>, me: PlayerId, luck: u64) -> Finish {
     let mut game = game.with_new_luck(luck);
-    if let Some(a) = first {
-        game.apply(a.clone()).expect("a legal action");
-    }
-    let mut agents: Vec<Box<dyn Agent>> = (0..game.num_players() as u64)
-        .map(|i| Box::new(LiveInputAgent::new(luck.wrapping_mul(31).wrapping_add(i))) as Box<dyn Agent>)
+    let mut agents: Vec<LiveInputAgent> = (0..game.num_players() as u64)
+        .map(|i| LiveInputAgent::new(luck.wrapping_mul(31).wrapping_add(i)))
         .collect();
-    play_out(&mut game, &mut agents);
-    let best = |p: PlayerId| game.player(p).best_score as i64;
+    let mut first = first.cloned();
+    let (mut program, mut score) = (0, ScoreBreakdown::default());
+    while let Some(p) = game.current_player() {
+        let action = first.take().unwrap_or_else(|| agents[p.0].choose_action(&game, &game.legal_actions()));
+        for e in game.apply(action).expect("a legal action") {
+            if let GameEvent::EventProduced { player, program: id, breakdown, .. } = e
+                && player == me
+                && breakdown.total() > score.total()
+            {
+                (program, score) = (id, breakdown);
+            }
+        }
+    }
+    let best = |p: PlayerId| i64::from(game.player(p).best_score);
     let rival = game.players().iter().filter(|p| p.id != me).map(|p| best(p.id)).max().unwrap_or(0);
-    (game.ranking()[0] == me, best(me) - rival)
+    Finish { won: game.ranking()[0] == me, lead: best(me) - rival, program, score }
+}
+
+fn mean(all: &[Finish], f: impl Fn(&Finish) -> f64) -> f64 {
+    all.iter().map(f).sum::<f64>() / all.len() as f64
 }
 
 /// Win chance and average lead.
 fn summary(all: &[Finish]) -> (f64, f64) {
-    let n = all.len() as f64;
-    let wins = all.iter().filter(|f| f.0).count() as f64;
-    (wins / n, all.iter().map(|f| f.1 as f64).sum::<f64>() / n)
+    (mean(all, |f| f64::from(u8::from(f.won))), mean(all, |f| f.lead as f64))
 }
 
 fn compare(game: &Game, played: &Action, other: &Action, me: PlayerId, games: u64, offset: u64) -> Swing {
-    let a = finishes(game, Some(played), me, games, offset);
-    let b = finishes(game, Some(other), me, games, offset);
-    let ((win_a, lead_a), (win_b, lead_b)) = (summary(&a), summary(&b));
+    let play = |a| finishes(game, Some(a), me, games, offset);
+    swing(&play(played), &play(other))
+}
+
+fn swing(played: &[Finish], other: &[Finish]) -> Swing {
+    let ((win_a, lead_a), (win_b, lead_b)) = (summary(played), summary(other));
     let win = win_a - win_b;
-    let n = games as f64;
-    let squares: f64 = a
+    let n = played.len() as f64;
+    let won = |f: &Finish| f64::from(u8::from(f.won));
+    let squares: f64 = played.iter().zip(other).map(|(x, y)| (won(x) - won(y) - win).powi(2)).sum();
+    Swing { win, error: (squares / (n - 1.0)).sqrt() / n.sqrt(), lead: lead_a - lead_b, detail: detail(played, other) }
+}
+
+/// What changed: "own show -2.1 (base -4.1, tickets +2.0), best rival +3.0;
+/// best show #25 (80%), not #29 (61%)".
+fn detail(played: &[Finish], other: &[Finish]) -> String {
+    type Part = (&'static str, fn(&ScoreBreakdown) -> u32);
+    let parts: [Part; 7] = [
+        ("base", |b| b.base),
+        ("programs", |b| b.previous_programs),
+        ("tickets", |b| b.season_tickets),
+        ("stars", |b| b.stars),
+        ("nobles", |b| b.nobles),
+        ("podiums", |b| b.podiums),
+        ("medals", |b| b.medals),
+    ];
+    let own = |all: &[Finish], f: fn(&ScoreBreakdown) -> u32| mean(all, |x| f64::from(f(&x.score)));
+    let changes: Vec<String> = parts
         .iter()
-        .zip(&b)
-        .map(|(x, y)| (f64::from(u8::from(x.0)) - f64::from(u8::from(y.0)) - win).powi(2))
-        .sum();
-    Swing { win, error: (squares / (n - 1.0)).sqrt() / n.sqrt(), lead: lead_a - lead_b }
+        .map(|(name, f)| (name, own(played, *f) - own(other, *f)))
+        .filter(|(_, d)| d.abs() >= 0.5)
+        .map(|(name, d)| format!("{name} {d:+.1}"))
+        .collect();
+    let usual = |all: &[Finish]| {
+        let count = |id: u8| all.iter().filter(|f| f.program == id).count();
+        let id = all.iter().map(|f| f.program).max_by_key(|&id| (count(id), id)).unwrap_or(0);
+        (id, 100 * count(id) / all.len().max(1))
+    };
+    let ((a, share_a), (b, share_b)) = (usual(played), usual(other));
+    let total = |all: &[Finish]| mean(all, |f| f64::from(f.score.total()));
+    let own_change = total(played) - total(other);
+    let rival_change = own_change - (summary(played).1 - summary(other).1);
+    let parts = if changes.is_empty() { String::new() } else { format!(" ({})", changes.join(", ")) };
+    let change = format!("own show {own_change:+.1}{parts}, best rival {rival_change:+.1}");
+    if a == b {
+        format!("{change}; best show #{a} ({share_a}% v {share_b}%)")
+    } else {
+        format!("{change}; best show #{a} ({share_a}%), not #{b} ({share_b}%)")
+    }
 }
 
 // ---- The report ------------------------------------------------------------
@@ -305,6 +447,7 @@ fn render(
     checkpoints: &[Checkpoint],
     turns: &[Turn],
     forks: &[Fork],
+    bot_forks: Option<&[Fork]>,
 ) -> String {
     let mut out = String::new();
     let o = &mut out;
@@ -356,12 +499,13 @@ fn render(
             };
             let _ = writeln!(
                 o,
-                "- R{} {:+.0} points of win chance (±{:.0}), {:+.1} lead: {}{instead}",
+                "- R{} {:+.0} points of win chance (±{:.0}), {:+.1} lead: {}{instead}\n  {}",
                 f.round,
                 100.0 * f.swing.win,
                 200.0 * f.swing.error,
                 f.swing.lead,
-                describe(&f.before, &f.played)
+                describe(&f.before, &f.played),
+                f.swing.detail
             );
         }
         if !any {
@@ -369,10 +513,33 @@ fn render(
         }
     }
 
+    if let Some(bot_forks) = bot_forks {
+        let _ = writeln!(o, "\n## Bot moves an alternative beat (win chance and lead are the bot's own)");
+        if bot_forks.is_empty() {
+            let _ = writeln!(o, "None stood out.");
+        }
+        for f in bot_forks {
+            let _ = writeln!(
+                o,
+                "- move {} R{} {} {:+.0} points (±{:.0}), {:+.1} lead: {}\n  better: {}\n  {}",
+                f.step + 1,
+                f.round,
+                f.actor,
+                100.0 * f.swing.win,
+                200.0 * f.swing.error,
+                f.swing.lead,
+                describe(&f.before, &f.played),
+                describe(&f.before, &f.other),
+                f.swing.detail
+            );
+        }
+    }
+
     let _ = writeln!(
         o,
         "\nWin chances are from {games} bot-played finishes per position ({} for decisions). They assume bot-level\n\
-         play afterwards, and only moves that differ from the bot's, plus answers to trades, are tested.",
+         play afterwards, and only moves that differ from the bot's, plus answers to trades, are tested.\n\
+         The last line of each is what the move changed on average: the player's best show and the best rival's.",
         games * RECHECK_FACTOR
     );
     out
@@ -394,6 +561,7 @@ mod tests {
         let (yes, no) = (Action::AcceptTrade, Action::RejectTrade);
         let same = compare(&game, &yes, &yes, me, 20, 0);
         assert_eq!((same.win, same.lead), (0.0, 0.0));
+        assert!(same.detail.starts_with("own show +0.0, best rival +0.0"), "{}", same.detail);
         let (a, b) = (compare(&game, &yes, &no, me, 20, 0), compare(&game, &yes, &no, me, 20, 0));
         assert_eq!((a.win, a.lead, a.error), (b.win, b.lead, b.error));
     }
