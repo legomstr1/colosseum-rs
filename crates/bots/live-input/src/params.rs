@@ -275,7 +275,7 @@ impl Default for Params {
             coin_final: 0.03,
             lookahead_games: 0,
             lookahead_from: 1,
-            lookahead_kinds: "boapei".into(),
+            lookahead_kinds: "boapeisn".into(),
             lookahead_events: 2,
             lookahead_lines: 6,
             lookahead_margin: 1.5,
