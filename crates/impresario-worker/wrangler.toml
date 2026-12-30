@@ -24,6 +24,8 @@ directory = "../../dist"
 # Seconds the seat to act may sit empty before the live-input bot plays it.
 # The shared password is a secret: `npx wrangler secret put SITE_PASSWORD`,
 # or SITE_PASSWORD=... in .dev.vars (gitignored) for `wrangler dev`.
+# GITHUB_TOKEN, also a secret, opens issues for what players report; without
+# it the page doesn't offer "Send feedback" (docs/ONLINE.md).
 [vars]
 STANDIN_SECONDS = "120"
 
@@ -35,6 +37,10 @@ class_name = "GameRoom"
 name = "LIMITER"
 class_name = "LoginLimiter"
 
+[[durable_objects.bindings]]
+name = "REPORTS"
+class_name = "Reports"
+
 # The free plan only allows SQLite-backed Durable Objects.
 [[migrations]]
 tag = "v1"
@@ -43,6 +49,10 @@ new_sqlite_classes = ["GameRoom"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["LoginLimiter"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Reports"]
 
 # Finished games (docs/ONLINE.md). Locally: npx wrangler d1 migrations apply impresario --local
 # New migrations go live with: npx wrangler d1 migrations apply impresario --remote

@@ -105,6 +105,16 @@ Play remotely with a few friends at `impresario.arc5.io`, on Cloudflare's free t
 - **Bot duty:** assigned to the creator if connected, otherwise to the connected client that joined earliest. When the client on duty disconnects, the Durable Object passes duty to the next one.
 - **Spectators:** connect without a seat and receive the same move stream.
 
+## Feedback
+**Send feedback** (the menu, and the Game menu during play) turns a bug or an idea into an issue on `legomstr1/colosseum-rs`, so players don't need a GitHub account. The page shows it only once the site password has been entered, for local games too. The code is `crates/impresario-worker/src/feedback.rs`.
+
+- **`GET /api/feedback`:** 200 if reports can be sent, 401 without the cookie, 503 without `GITHUB_TOKEN`. The page asks once when it loads and again after logging in.
+- **`POST /api/feedback {kind, text, game?, screenshot?}`:** `kind` is `bug` or `idea` (labels `bug` or `enhancement`, plus `from app`); `screenshot` is a JPEG in base64, at most 1.9 MB of it (the page shrinks pictures to fit).
+- **The repository is public, so issues are too,** and the form says so. An issue has what was typed, the browser, and the game: code, seed, round and move, so the position can be found again. It has no player names. Text is escaped: it can't format, load a picture, notify an `@name` or link another issue.
+- **Screenshots** can show names, so they stay out of GitHub: the `Reports` Durable Object keeps them, and `GET /api/feedback/{id}.jpg` needs the password's cookie. If GitHub refuses an issue, its screenshot is deleted and the sender is told.
+- **Limit:** 20 reports an hour from everyone together (then 429), because the issues are opened in the owner's name.
+- **The token:** the Worker secret `GITHUB_TOKEN`, a fine-grained token for this repository only, with Issues: read and write. To try it locally without posting anything, put `GITHUB_TOKEN` (any text) and `GITHUB_ISSUES=http://127.0.0.1:<port>` in `.dev.vars` and run something there that answers 201.
+
 ## Storage
 Finished games go to D1 for later analysis. There is no page or API for browsing them; use `wrangler d1`.
 

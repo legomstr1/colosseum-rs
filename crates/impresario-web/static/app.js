@@ -293,6 +293,7 @@ function renderSetup() {
       <div class="tagline">Produce the most spectacular event in Rome.</div>
       <div class="menu-box">${tabs}<div class="menu-panel" id="menu-panel" ${canHost ? `role="tabpanel" aria-labelledby="tab-${tab}"` : ''}>${panel}</div></div>
       <button class="btn dark" data-h="${on(pickSaveFile)}">Load a saved game</button>
+      ${canReport ? `<button class="btn dark" data-h="${on(openFeedback)}">Send feedback</button>` : ''}
       ${CREDITS}`);
 }
 
@@ -351,6 +352,7 @@ async function submitLogin() {
     if (res.ok) {
       const then = login.then;
       login = null;
+      checkFeedback();
       then();
       render();
       return;
@@ -568,6 +570,141 @@ async function startGame() {
   }
 }
 
+// ---------- feedback ----------
+// A bug or an idea becomes a GitHub issue (crates/impresario-worker,
+// feedback.rs). It's offered only once the site password has been entered. The
+// dialog is outside #app, so other players' moves don't redraw what's typed.
+let canReport = false;
+const $feedback = document.getElementById('feedback');
+const REPORT_KINDS = { bug: ['Bug', 'What happened?'], idea: ['Idea', 'What would you like?'] };
+const PICTURE_SIDE = 2000; // pixels, on the longer side
+const PICTURE_MAX = 1900000; // the server's limit, in base64
+const report = { kind: 'bug', text: '', picture: null, busy: false, error: '' };
+
+async function checkFeedback() {
+  if (!window.impresarioCanHost || canReport) return;
+  try { canReport = (await fetch('/api/feedback')).ok; } catch { return; }
+  if (canReport && config && !playback) render();
+}
+
+function openFeedback() {
+  report.error = '';
+  drawFeedback();
+  $feedback.showModal();
+  typeFeedback();
+}
+
+// Carries on at the end of what's written.
+function typeFeedback() {
+  const el = document.getElementById('fb-text');
+  el.focus();
+  el.setSelectionRange(el.value.length, el.value.length);
+}
+
+function drawFeedback() {
+  const { kind, text, picture, busy, error } = report;
+  const off = busy ? 'disabled' : '';
+  $feedback.innerHTML = `<form id="fb-form">
+    <div class="fb-head"><h2 id="fb-title">Send feedback</h2><button type="button" class="btn small ghost" data-fb="close">Close</button></div>
+    <div class="pick" role="group" aria-label="Kind"><span class="opts">${Object.entries(REPORT_KINDS).map(([k, [label]]) =>
+      `<button type="button" data-fb="${k}" aria-pressed="${k === kind}">${label}</button>`).join('')}</span></div>
+    <textarea class="input" id="fb-text" rows="6" maxlength="5000" required aria-label="${REPORT_KINDS[kind][1]}" placeholder="${REPORT_KINDS[kind][1]}" ${off}>${esc(text)}</textarea>
+    ${picture ? `<div class="fb-shot"><img src="data:image/jpeg;base64,${picture}" alt="Your screenshot"><button type="button" class="btn small" data-fb="remove" ${off}>Remove</button></div>`
+      : `<label class="btn fb-add">Add a screenshot<input type="file" id="fb-file" accept="image/*" ${off}></label>`}
+    <div class="hint">Posted publicly on GitHub, without your name. Only people with the password can open the screenshot.</div>
+    ${error ? `<div class="hint err" role="alert">${esc(error)}</div>` : ''}
+    <button class="btn primary big" ${off}>${busy ? 'Sending…' : 'Send'}</button></form>`;
+}
+
+// As a JPEG in base64, small enough to send.
+async function shrinkPicture(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    for (let side = PICTURE_SIDE; side >= 500; side /= 2) {
+      const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * k));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; // JPEG has no transparency
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const data = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+      if (data && data.length <= PICTURE_MAX) return data;
+    }
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+  throw new Error('too big');
+}
+
+async function addPicture(file) {
+  if (!file || report.busy) return;
+  try {
+    report.picture = await shrinkPicture(file);
+    report.error = '';
+  } catch {
+    report.error = "That picture can't be used.";
+  }
+  drawFeedback();
+}
+
+// What the player is looking at, to find the position again.
+function reportedGame() {
+  if (!view) return '';
+  const o = window.impresarioOnline;
+  const step = view.replay ? view.replay.step : view.history_len;
+  return `${o ? `online ${o.code}` : 'local'}, seed ${view.seed}, ${view.seats.length} players, round ${view.round}, ${phaseName(view.phase)}, move ${step}`;
+}
+
+async function sendFeedback() {
+  if (report.busy || !report.text.trim()) return;
+  report.busy = true;
+  report.error = '';
+  drawFeedback();
+  try {
+    const res = await fetch('/api/feedback', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: report.kind, text: report.text, game: reportedGame(), screenshot: report.picture }),
+    });
+    if (res.ok) {
+      report.text = '';
+      report.picture = null;
+      $feedback.close();
+      toast('Sent. Thank you!');
+    } else if (res.status === 401) {
+      report.error = 'Your login has expired. Copy your text, then reload and enter the password again.';
+    } else {
+      report.error = (await res.json()).error;
+    }
+  } catch {
+    report.error = "Couldn't reach the game server.";
+  }
+  report.busy = false;
+  drawFeedback();
+}
+
+$feedback.addEventListener('submit', (e) => { e.preventDefault(); sendFeedback(); });
+$feedback.addEventListener('input', (e) => { if (e.target.id === 'fb-text') report.text = e.target.value; });
+$feedback.addEventListener('change', (e) => { if (e.target.id === 'fb-file') addPicture(e.target.files[0]); });
+$feedback.addEventListener('paste', (e) => {
+  const file = [...e.clipboardData.files].find((f) => f.type.startsWith('image/'));
+  if (file) { e.preventDefault(); addPicture(file); }
+});
+// The game's keyboard shortcuts stay out of the dialog.
+$feedback.addEventListener('keydown', (e) => e.stopPropagation());
+$feedback.addEventListener('click', (e) => {
+  const what = e.target.closest('[data-fb]')?.dataset.fb;
+  if (e.target === $feedback || what === 'close') { $feedback.close(); return; }
+  if (!what || report.busy) return;
+  if (what === 'remove') report.picture = null; else report.kind = what;
+  drawFeedback();
+  typeFeedback();
+});
+
 // ---------- top bar ----------
 function tracker() {
   const ph = phaseName(view.phase);
@@ -594,6 +731,7 @@ function topBar() {
         ${view.online ? `<button class="btn small ghost" data-h="${on(copyInvite)}">Copy invite link</button>
         <button class="btn small ghost" data-h="${on(leaveOnline)}">Leave game</button>` : `<button class="btn small ghost" data-h="${on(pickSaveFile)}" title="Open a saved game file">Load from file</button>
         <button class="btn small ghost" data-h="${on(newGame)}">New game</button>`}
+        ${canReport ? `<button class="btn small ghost" data-h="${on(openFeedback)}">Send feedback</button>` : ''}
         ${pickRow('speed', 'Animations', 'How moves are played back', SPEED_LABEL, speed)}
         ${themePick()}</div></details></span></div>`;
 }
@@ -1857,6 +1995,7 @@ document.addEventListener('keydown', (e) => {
 
 (async function boot() {
   if (window.impresarioReady) await window.impresarioReady;
+  checkFeedback();
   config = await api('/api/config');
   try {
     const kinds = (await api('/api/seats')).filter((k) => k in SEAT_LABEL);

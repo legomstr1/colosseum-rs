@@ -16,3 +16,4 @@ worker = { version = "0.9", features = ["d1"] }
 serde-wasm-bindgen = "0.6"
 hmac = "0.12"
 sha2 = "0.10"
+base64 = "0.22"

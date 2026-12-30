@@ -638,6 +638,17 @@ button.plist-row:hover { background: var(--soft); box-shadow: inset 0 0 0 1.5px 
 .replay .ract b { color: var(--ink); font-weight: 600; }
 .replay .ract .who-chip { flex: none; }
 .loadfile { display: none; }
+.fb { width: min(460px, calc(100% - 32px)); max-height: calc(100% - 32px); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--ink); }
+.fb::backdrop { background: var(--scrim); }
+.fb form { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.fb-head { display: flex; align-items: center; justify-content: space-between; }
+.fb-head h2 { margin: 0; font-size: 18px; }
+.fb textarea { width: 100%; resize: vertical; font-size: 16px; }
+.fb-add { position: relative; align-self: flex-start; }
+.fb-add input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.fb-add:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.fb-shot { display: flex; align-items: flex-end; gap: 8px; }
+.fb-shot img { max-width: 60%; max-height: 140px; border: 1px solid var(--line); border-radius: 8px; }
 .gamemenu { position: relative; }
 .gamemenu summary { list-style: none; }
 .gamemenu summary::-webkit-details-marker { display: none; }
@@ -688,6 +699,8 @@ span.bigdie { cursor: default; }
 .pick .opts button { border: 0; border-radius: 6px; padding: 3px 8px; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
 .pick .opts button:hover { color: var(--ink); }
 .pick .opts button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.fb .pick { padding: 0; }
+.fb .pick .opts button { padding: 9px 18px; font-size: 14px; }
 .seat.acted { animation: acted 1s ease-out; }
 @keyframes acted {
   0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pc) 70%, transparent); }

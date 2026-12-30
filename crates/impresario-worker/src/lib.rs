@@ -9,11 +9,14 @@
 //!   Durable Object.
 //! - `GET /api/online/games/{code}`: whether that game exists.
 //! - `GET /ws/{code}`: a WebSocket to that game's Durable Object.
+//! - `/api/feedback`: reports from players, as GitHub issues ([`feedback`]).
 //!
 //! Each game is one [`GameRoom`]. It keeps the seed, the seats, who holds
 //! which seat, and the ordered moves. It checks every move with the engine
 //! and relays accepted ones to every browser. Browsers run the engine
 //! themselves, and the one on bot duty sends the bots' moves.
+
+mod feedback;
 
 use impresario_engine::rng::seat_order;
 use impresario_engine::{Action, Game, GameConfig};
@@ -350,6 +353,9 @@ fn parse_code(s: &str) -> Option<String> {
 
 async fn games(mut req: Request, env: Env) -> Result<Response> {
     let path = req.path();
+    if path == "/api/feedback" || path.starts_with("/api/feedback/") {
+        return feedback::route(req, &env).await;
+    }
     if let Some(code) = path.strip_prefix("/api/online/games/") {
         let Some(code) = parse_code(code) else {
             return json_error(404, "no such game");
