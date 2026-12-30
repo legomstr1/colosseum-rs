@@ -11,7 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use worker::*;
 
-const ISSUES: &str = "https://api.github.com/repos/legomstr1/colosseum-rs/issues";
+const ISSUES: &str = "https://api.github.com/repos/legomstr1/impresario/issues";
 const MAX_TEXT: usize = 5000;
 const MAX_TITLE: usize = 80;
 const MAX_DETAIL: usize = 300;

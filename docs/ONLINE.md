@@ -106,7 +106,7 @@ Play remotely with a few friends at `impresario.arc5.io`, on Cloudflare's free t
 - **Spectators:** connect without a seat and receive the same move stream.
 
 ## Feedback
-**Send feedback** (the menu, and the Game menu during play) turns a bug or an idea into an issue on `legomstr1/colosseum-rs`, so players don't need a GitHub account. The page shows it only once the site password has been entered, for local games too. The code is `crates/impresario-worker/src/feedback.rs`.
+**Send feedback** (the menu, and the Game menu during play) turns a bug or an idea into an issue on `legomstr1/impresario`, so players don't need a GitHub account. The page shows it only once the site password has been entered, for local games too. The code is `crates/impresario-worker/src/feedback.rs`.
 
 - **`GET /api/feedback`:** 200 if reports can be sent, 401 without the cookie, 503 without `GITHUB_TOKEN`. The page asks once when it loads and again after logging in.
 - **`POST /api/feedback {kind, text, game?, screenshot?}`:** `kind` is `bug` or `idea` (labels `bug` or `enhancement`, plus `from app`); `screenshot` is a JPEG in base64, at most 1.9 MB of it (the page shrinks pictures to fit).
