@@ -1118,7 +1118,7 @@ function acquiringStage(take) {
   const starts = take('StartAuction');
   const bids = take('Bid');
   const passBid = take('PassBid');
-  const passInit = take('PassInitiative');
+  const passInit = take('PassAuctions');
   const marketTile = (m, i, clickable) => {
     const content = m.length ? m.map((a) => tok(a)).join('') : '';
     // During an auction only the market being bid on is highlighted.
@@ -1144,7 +1144,7 @@ function acquiringStage(take) {
   const opening = starts.filter((l) => body(l.action).market === ui.market).map((l) => body(l.action).bid).sort((a, b) => a - b);
   return `<div class="st-row">${view.markets.map((m, i) => marketTile(m, i, openable.has(i))).join('')}</div>
     <div class="st-row">${opening.length ? `${stepper(`open${ui.market}`, opening)}<button class="btn primary big" data-h="${on(() => act({ StartAuction: { market: ui.market, bid: ui.bid[bidKey(`open${ui.market}`)] } }))}">Open auction</button>` : ''}
-      ${passInit.length ? `<button class="btn big ghost" title="${esc(passInit[0].text)}" data-h="${on(() => act('PassInitiative'))}">Pass</button>` : ''}
+      ${passInit.length ? `<button class="btn big ghost" title="${esc(passInit[0].text)}" data-h="${on(() => act('PassAuctions'))}">Pass for the round</button>` : ''}
       <span class="bag" title="Tokens left to draw">${view.bag_count}</span></div>`;
 }
 // Amounts are remembered per position, so the next auction starts at its

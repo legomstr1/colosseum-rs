@@ -76,6 +76,7 @@ The workspace uses Rust edition 2024 and depends on `serde` and `serde_yml`, plu
   - Locally, every human seat plays from the same browser. Online play is the Worker's (below).
 - **Online play (deployed)**: see `docs/ONLINE.md` for the Cloudflare design (engine and bots in WebAssembly in the browser, one Durable Object per game relaying moves over WebSockets, finished games stored in D1, shared-password gate) at impresario.arc5.io.
 - **The legal-action contract**: `legal_actions()` lists every legal move except open-ended trade offers (`ProposeTrade`, `CounterTrade`), which `check()`/`is_legal()` validate. Actions available at any time (exchanging a medal for coins, or a SpecialEvent token for a medal) are added for whichever player is to act.
+- **Changing a rule**: saves, online games and the D1 archive are move lists without the player's name, so a changed rule must not change what an old move means. Give the new behavior a new `Action` and keep the old one for `Game::apply_saved`, which every replay goes through (`PassInitiative` is one: before 2026-12-30 a player who passed could still bid).
 - **Determinism**: `Game` records `history`, and `Game::replay(config, n, seed, &history)` rebuilds the state exactly. Tests check this and the serde round-trip.
 - **Tests**: `crates/impresario-engine/tests/engine.rs` plays 120 full bot games and checks invariants after every action: standard tokens are conserved, the medal supply is never exceeded, and podiums are conserved.
 
@@ -91,6 +92,7 @@ The rules were paraphrased from the RulesPal copy of the rulebook, then correcte
 - The start player moves one seat left each round (the second player becomes the first).
 - Players must use all dice before producing.
 - An auction initiator who is outbid opens again.
+- A player who passes instead of opening an auction is out of every auction for the rest of the phase (`PassAuctions`). Passing on a bid (`PassBid`) only leaves that auction.
 - Markets refill when the initiator wins or passes, and at the end of the acquiring phase.
 - The bank's coins are unlimited.
 

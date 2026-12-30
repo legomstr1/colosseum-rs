@@ -1,9 +1,10 @@
 //! Phase 2: auctions for the market batches.
 //!
 //! The initiator opens an auction on a market. Bidding goes clockwise until
-//! all but one player has passed. A player who wins a batch is out for the
-//! rest of the phase. If the initiator did not win, they open another
-//! auction; once they win or pass, the initiative moves clockwise.
+//! all but one player has passed. A player who wins a batch, or passes
+//! instead of opening an auction, is out for the rest of the phase. If the
+//! initiator did not win, they open another auction; once they win or pass,
+//! the initiative moves clockwise.
 
 use super::{Game, Phase};
 use crate::action::Action;
@@ -17,8 +18,9 @@ pub struct Acquiring {
     pub cursor: PlayerId,
     /// Players who can no longer open auctions (they won or passed).
     pub done: Vec<bool>,
-    /// Players who have won a batch this phase.
-    pub won: Vec<bool>,
+    /// Players who can no longer bid either. The same as `done`, except in
+    /// games saved when a player who passed could still bid.
+    pub out: Vec<bool>,
     pub auction: Option<Auction>,
 }
 
@@ -56,7 +58,7 @@ impl Game {
         self.phase = Phase::Acquiring(Acquiring {
             cursor: self.start_player,
             done: vec![false; n],
-            won: vec![false; n],
+            out: vec![false; n],
             auction: None,
         });
     }
@@ -72,7 +74,7 @@ impl Game {
                         actions.extend((min..=coins).map(|bid| Action::StartAuction { market, bid }));
                     }
                 }
-                actions.push(Action::PassInitiative);
+                actions.push(Action::PassAuctions);
             }
             Some(auction) => {
                 actions.extend((auction.high_bid + 1..=coins).map(|amount| Action::Bid { amount }));
@@ -88,7 +90,7 @@ impl Game {
         };
         match action {
             Action::StartAuction { market, bid } => {
-                let in_bidding: Vec<bool> = acq.won.iter().map(|w| !w).collect();
+                let in_bidding: Vec<bool> = acq.out.iter().map(|o| !o).collect();
                 let mut auction = Auction {
                     market,
                     initiator: p,
@@ -122,8 +124,9 @@ impl Game {
                     auction.to_act = auction.next_bidder(p);
                 }
             }
-            Action::PassInitiative => {
+            Action::PassAuctions | Action::PassInitiative => {
                 acq.done[p.0] = true;
+                acq.out[p.0] = action == Action::PassAuctions;
                 ev.push(GameEvent::Passed { player: p });
                 self.refill_markets(ev);
             }
@@ -137,7 +140,7 @@ impl Game {
         };
         let auction = acq.auction.take().expect("an auction to resolve");
         let winner = auction.high_bidder;
-        acq.won[winner.0] = true;
+        acq.out[winner.0] = true;
         acq.done[winner.0] = true;
         let tokens = std::mem::take(&mut self.markets[auction.market]);
         self.players[winner.0].coins -= auction.high_bid;

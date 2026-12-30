@@ -63,7 +63,7 @@ impl Search<'_> {
         let mut silent = Vec::new();
         for action in self.candidates(&game, p, at) {
             let mut next = game.clone();
-            let Ok(events) = next.apply(action.clone()) else {
+            let Ok(events) = next.apply_saved(action.clone()) else {
                 continue;
             };
             let lines: Vec<String> = events.iter().map(ToString::to_string).collect();
@@ -96,6 +96,8 @@ impl Search<'_> {
 
     fn candidates(&self, game: &Game, p: PlayerId, at: usize) -> Vec<Action> {
         let mut actions = game.legal_actions();
+        // These logs are from before passing also ended a player's bidding.
+        actions.push(Action::PassInitiative);
         if let (Phase::Trading { offer, .. }, Some(line)) = (game.phase(), self.log.get(at))
             && let Some((from, to, terms)) = parse_offer(line)
             && from == p

@@ -188,7 +188,7 @@ impl Session {
         for (i, a) in history.iter().enumerate() {
             let events = s
                 .game
-                .apply(a.clone())
+                .apply_saved(a.clone())
                 .map_err(|e| format!("action {i} ({a:?}) is illegal: {}", e.reason))?;
             s.record(&events);
         }

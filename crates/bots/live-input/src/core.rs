@@ -750,7 +750,7 @@ impl Core {
                     .filter(|&m| !game.markets()[m].is_empty())
                     .map(|m| (gain(m), m))
                     .max_by(|a, b| a.0.total_cmp(&b.0));
-                let Some((g, market)) = best else { return Action::PassInitiative };
+                let Some((g, market)) = best else { return Action::PassAuctions };
                 if final_round && let Some(a) = open_for_final_event(&ctx, game, legal) {
                     return a;
                 }
@@ -760,7 +760,7 @@ impl Core {
                 let uncontested = game
                     .players()
                     .iter()
-                    .all(|q| q.id == me || acq.won[q.id.0] || q.coins + q.medals * medal_coins <= min);
+                    .all(|q| q.id == me || acq.out[q.id.0] || q.coins + q.medals * medal_coins <= min);
                 let threshold = if final_round && uncontested {
                     min as f64 * coin_value(&ctx, game)
                 } else if final_round {
@@ -776,7 +776,7 @@ impl Core {
                     if medals_needed <= pl.medals && pays && legal.contains(&Action::ExchangeMedalForCoins) {
                         return Action::ExchangeMedalForCoins;
                     }
-                    return Action::PassInitiative;
+                    return Action::PassAuctions;
                 }
                 // The final event's money is set aside by the round before it,
                 // but medals can top it up, and a batch that fills real gaps
@@ -787,7 +787,7 @@ impl Core {
                 let affordable =
                     final_round || spare >= 0 || medal_backed || game.round() + 1 < game.rules().num_rounds;
                 let open = Action::StartAuction { market, bid: min };
-                if worth && affordable && legal.contains(&open) { open } else { Action::PassInitiative }
+                if worth && affordable && legal.contains(&open) { open } else { Action::PassAuctions }
             }
             Some(auction) => {
                 let g = gain(auction.market);
@@ -1808,7 +1808,7 @@ mod tests {
         // The others pass on everything until this bot has produced.
         while game.player(me).last_event.as_ref().is_none_or(|e| e.round < 5) {
             let legal = game.legal_actions();
-            let pass = [Action::PassBid, Action::PassInitiative, Action::EndTrading];
+            let pass = [Action::PassBid, Action::PassAuctions, Action::EndTrading];
             let action = match pass.iter().find(|a| legal.contains(a)) {
                 Some(a) => a.clone(),
                 None => choice(&game),
@@ -1874,7 +1874,7 @@ mod tests {
         // Players who never buy a program only own their starting ones.
         while !(last_round(&game) && matches!(game.phase(), Phase::Trading { .. })) {
             let legal = game.legal_actions();
-            let pass = [Action::EndInvesting, Action::PassInitiative, Action::PassBid, Action::EndTrading];
+            let pass = [Action::EndInvesting, Action::PassAuctions, Action::PassBid, Action::EndTrading];
             let action = pass.iter().find(|a| legal.contains(a)).unwrap_or(&legal[0]).clone();
             game.apply(action).unwrap();
         }

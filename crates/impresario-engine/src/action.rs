@@ -33,7 +33,12 @@ pub enum Action {
 
     // Phase 2: acquiring
     StartAuction { market: usize, bid: u32 },
-    /// Give up the right to start auctions this phase.
+    /// Decline to open an auction. The player is out of every auction for
+    /// the rest of the phase.
+    PassAuctions,
+    /// What passing was before 2026-12-30, when the player could still bid
+    /// in other players' auctions. Never legal now: only saved games have
+    /// it ([`Game::apply_saved`](crate::Game::apply_saved)).
     PassInitiative,
     Bid { amount: u32 },
     PassBid,

@@ -13,7 +13,7 @@ fn advance_until(game: &mut Game, pred: impl Fn(&Game) -> bool) {
     while !pred(game) {
         let action = match &game.phase {
             Phase::Investing { .. } => Action::EndInvesting,
-            Phase::Acquiring(a) if a.auction.is_none() => Action::PassInitiative,
+            Phase::Acquiring(a) if a.auction.is_none() => Action::PassAuctions,
             Phase::Acquiring(_) => Action::PassBid,
             Phase::Trading { offer: None, .. } => Action::EndTrading,
             Phase::Trading { .. } => Action::RejectTrade,
@@ -239,4 +239,55 @@ fn starting_stars_go_only_to_a_sole_leader() {
             }
         }
     }
+}
+
+/// A 3-player game at its first auctions, where the first player passes with
+/// `pass` and the next one opens market 0. Also who passed.
+fn opened_after(pass: Action) -> (Game, PlayerId) {
+    let mut game = new_game(3, 5);
+    advance_until(&mut game, |g| matches!(g.phase(), Phase::Acquiring(_)));
+    let passer = game.current_player().unwrap();
+    game.apply_saved(pass).unwrap();
+    let bid = game.rules().acquiring.minimum_opening_bid;
+    game.apply(Action::StartAuction { market: 0, bid }).unwrap();
+    (game, passer)
+}
+
+#[test]
+fn passing_on_opening_an_auction_ends_the_phase_for_that_player() {
+    let (mut game, passer) = opened_after(Action::PassAuctions);
+    let round = game.round();
+    let Phase::Acquiring(a) = game.phase() else { unreachable!() };
+    assert!(!a.auction.as_ref().unwrap().in_bidding[passer.0]);
+    while matches!(game.phase(), Phase::Acquiring(_)) {
+        assert_ne!(game.current_player(), Some(passer));
+        let bid = game.rules().acquiring.minimum_opening_bid;
+        let open = Action::StartAuction { market: 1, bid };
+        // The last player left wins what they open without a bid.
+        game.apply(if game.is_legal(&open) { open } else { Action::PassBid }).unwrap();
+    }
+
+    // Only for that phase: they can open again next round.
+    advance_until(&mut game, |g| {
+        g.round() > round && matches!(g.phase(), Phase::Acquiring(_)) && g.current_player() == Some(passer)
+    });
+    assert!(game.legal_actions().iter().any(|a| matches!(a, Action::StartAuction { .. })));
+}
+
+/// Moves don't say who made them, so replaying an old game under the new
+/// rule would give a passed player's bids to someone else.
+#[test]
+fn games_saved_under_the_old_passing_rule_replay_as_played() {
+    let (mut game, passer) = opened_after(Action::PassInitiative);
+    while game.current_player() != Some(passer) {
+        game.apply(Action::PassBid).unwrap();
+    }
+    let amount = game.rules().acquiring.minimum_opening_bid + 1;
+    game.apply(Action::Bid { amount }).unwrap();
+    let replayed = Game::replay(Arc::new(GameConfig::embedded()), 3, 5, game.history()).unwrap();
+    assert_eq!(replayed.phase(), game.phase());
+
+    let mut now = new_game(3, 5);
+    advance_until(&mut now, |g| matches!(g.phase(), Phase::Acquiring(_)));
+    assert!(now.apply(Action::PassInitiative).is_err(), "not in new play");
 }

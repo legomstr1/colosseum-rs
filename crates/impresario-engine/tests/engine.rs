@@ -69,7 +69,7 @@ fn advance_until(game: &mut Game, pred: impl Fn(&Game) -> bool) {
     while !pred(game) {
         let action = match &game.phase() {
             Phase::Investing { .. } => Action::EndInvesting,
-            Phase::Acquiring(a) if a.auction.is_none() => Action::PassInitiative,
+            Phase::Acquiring(a) if a.auction.is_none() => Action::PassAuctions,
             Phase::Acquiring(_) => Action::PassBid,
             Phase::Trading { offer: None, .. } => Action::EndTrading,
             Phase::Trading { .. } => Action::RejectTrade,

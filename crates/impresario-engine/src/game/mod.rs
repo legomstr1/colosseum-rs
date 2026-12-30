@@ -309,7 +309,7 @@ impl Game {
     ) -> Result<Self, String> {
         let mut game = Game::new(config, num_players, seed).map_err(|e| e.to_string())?;
         for a in actions {
-            game.apply(a.clone()).map_err(|e| e.to_string())?;
+            game.apply_saved(a.clone()).map_err(|e| e.to_string())?;
         }
         Ok(game)
     }
@@ -507,7 +507,21 @@ impl Game {
                 reason,
             });
         }
-        let p = self.current_player().expect("checked above");
+        Ok(self.perform(action))
+    }
+
+    /// Like [`Game::apply`], for a move from a saved game: it also takes
+    /// moves that were legal when the game was played and aren't any more.
+    pub fn apply_saved(&mut self, action: Action) -> Result<Vec<GameEvent>, IllegalAction> {
+        if action == Action::PassInitiative && self.is_legal(&Action::PassAuctions) {
+            return Ok(self.perform(action));
+        }
+        self.apply(action)
+    }
+
+    /// Applies an action already known to be allowed.
+    fn perform(&mut self, action: Action) -> Vec<GameEvent> {
+        let p = self.current_player().expect("a player is to act");
         self.history.push(action.clone());
         let mut ev = Vec::new();
         match action {
@@ -535,7 +549,7 @@ impl Game {
             },
         }
         self.advance(&mut ev);
-        Ok(ev)
+        ev
     }
 
     /// Runs automatic steps until a player has a decision to make.
@@ -767,6 +781,7 @@ impl Game {
                 let tokens: Assets = self.markets.get(*market).into_iter().flatten().copied().collect();
                 format!("Open market {} ({tokens}) at {bid}", market + 1)
             }
+            Action::PassAuctions => "Pass (out of the auctions this round)".into(),
             Action::PassInitiative => "Pass (start no more auctions)".into(),
             Action::Bid { amount } => format!("Bid {amount}"),
             Action::PassBid => "Pass on this auction".into(),

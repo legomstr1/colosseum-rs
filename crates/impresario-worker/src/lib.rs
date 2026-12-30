@@ -824,7 +824,7 @@ impl GameRoom {
         let mut game = new_game(&meta)?;
         for value in moves.values() {
             let action: Action = serde_wasm_bindgen::from_value(value?)?;
-            game.apply(action)
+            game.apply_saved(action)
                 .map_err(|e| Error::RustError(format!("stored move is illegal: {}", e.reason)))?;
         }
         let over = game.is_over();
@@ -872,7 +872,7 @@ impl GameRoom {
         )
         .map_err(|e| Error::RustError(e.to_string()))?;
         for action in history {
-            game.apply(action)
+            game.apply_saved(action)
                 .map_err(|e| Error::RustError(format!("archived move is illegal: {}", e.reason)))?;
         }
         let n = seats.len();
