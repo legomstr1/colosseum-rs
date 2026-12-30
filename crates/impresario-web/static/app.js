@@ -251,7 +251,16 @@ async function act(action) {
 // applyTheme (index.html) sets <html data-theme>; the colors are all in style.css.
 const THEMES = { auto: 'Auto', light: 'Light', dark: 'Dark' };
 let theme = applyTheme();
-const themePick = () => `<label class="pick themepick" title="Auto follows your device"><span>Theme</span> <select class="input" id="theme" aria-label="Theme">${Object.keys(THEMES).map((k) => `<option value="${k}" ${k === theme ? 'selected' : ''}>${THEMES[k]}</option>`).join('')}</select></label>`;
+// A row of choices rather than a <select>: every move redraws the page, which
+// would snap a dropdown shut while it's being used.
+const pickRow = (kind, name, title, labels, now) => `<div class="pick ${kind}pick" role="group" aria-label="${name}" title="${title}"><span>${name}</span> <span class="opts">${
+  Object.entries(labels).map(([k, label]) => `<button data-pick="${kind}" data-val="${k}" aria-pressed="${k === now}">${label}</button>`).join('')}</span></div>`;
+const themePick = () => pickRow('theme', 'Theme', 'Auto follows your device', THEMES, theme);
+function pick(btn) {
+  const { pick: kind, val } = btn.dataset;
+  if (kind === 'theme') setTheme(val); else setSpeed(val);
+  for (const b of document.querySelectorAll(`[data-pick="${kind}"]`)) b.setAttribute('aria-pressed', b.dataset.val === val);
+}
 function setTheme(t) {
   theme = t;
   try { localStorage.setItem('impresario.theme', t); } catch { /* storage blocked */ }
@@ -580,12 +589,12 @@ function topBar() {
     <span class="gamebtns">
       ${view.replay ? '' : `<button class="btn small" ${canUndo() ? `data-h="${on(undo)}"` : 'disabled'} title="Take back your last move (U)">Undo</button>
       <button class="btn small" ${view.history_len ? `data-h="${on(enterReplay)}"` : 'disabled'} title="Step through the game so far (R)">Replay</button>`}
-      <details class="gamemenu"><summary class="btn small" title="Seed ${view.seed}">Game ▾</summary><div class="gm-list">
+      <details class="gamemenu" ${$app.querySelector('details.gamemenu[open]') ? 'open' : ''}><summary class="btn small" title="Seed ${view.seed}">Game ▾</summary><div class="gm-list">
         <button class="btn small ghost" data-h="${on(saveGame)}" title="Download this game as a file">Save to file</button>
         ${view.online ? `<button class="btn small ghost" data-h="${on(copyInvite)}">Copy invite link</button>
         <button class="btn small ghost" data-h="${on(leaveOnline)}">Leave game</button>` : `<button class="btn small ghost" data-h="${on(pickSaveFile)}" title="Open a saved game file">Load from file</button>
         <button class="btn small ghost" data-h="${on(newGame)}">New game</button>`}
-        <label class="pick" title="How moves are played back">Animations <select class="input" id="speed">${Object.keys(SPEEDS).map((k) => `<option value="${k}" ${k === speed ? 'selected' : ''}>${SPEED_LABEL[k]}</option>`).join('')}</select></label>
+        ${pickRow('speed', 'Animations', 'How moves are played back', SPEED_LABEL, speed)}
         ${themePick()}</div></details></span></div>`;
 }
 
@@ -1765,9 +1774,11 @@ function render() {
 }
 
 document.addEventListener('click', (e) => {
-  // The game menu closes on any click that isn't its own toggle.
+  // The game menu closes on any click but its own toggle and its settings.
   const menu = document.querySelector('details.gamemenu[open]');
-  if (menu && !e.target.closest('details.gamemenu > summary')) menu.open = false;
+  if (menu && !e.target.closest('details.gamemenu > summary, .gamemenu .pick')) menu.open = false;
+  const choice = e.target.closest('[data-pick]');
+  if (choice) { pick(choice); return; }
   const el = e.target.closest('[data-h], [data-stop]');
   if (!el || el.hasAttribute('data-stop')) return;
   const fn = handlers[Number(el.dataset.h)];
@@ -1782,13 +1793,11 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'replay-range') { gotoStep(Number(e.target.value)); return; }
-  if (e.target.id === 'theme') { setTheme(e.target.value); return; }
   if (e.target.id === 'shuffle') {
     const o = window.impresarioOnline;
     if (o) o.setShuffle(e.target.checked); else setup.shuffle = e.target.checked;
     return;
   }
-  if (e.target.id === 'speed') { setSpeed(e.target.value); return; }
   if (e.target.id === 'pname') {
     // Already sitting in a waiting room: rename the seat.
     const o = window.impresarioOnline;

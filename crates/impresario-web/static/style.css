@@ -166,7 +166,7 @@ kbd {
   display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px;
   background: var(--plate); color: #f7e7bf; font-weight: 750; font-size: 14px; font-family: Georgia, "Times New Roman", serif; flex: none;
 }
-.pno.sm { width: 22px; height: 22px; font-size: 12px; border-radius: 6px; }
+.pno.sm { width: 22px; height: 22px; font-size: 13px; border-radius: 6px; }
 .pno.xs { width: 17px; height: 17px; font-size: 10px; border-radius: 4px; }
 .falloff { display: grid; grid-template-columns: repeat(7, 34px); gap: 3px; }
 .falloff span { text-align: center; font-size: 12px; padding: 2px 0; border-radius: 5px; background: var(--short); color: var(--short-ink); font-variant-numeric: tabular-nums; }
@@ -404,7 +404,8 @@ button.pcard:hover { border-color: var(--ink); box-shadow: 0 4px 0 var(--line-st
 .seat .kind { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seat .best { font-weight: 800; font-size: 20px; display: inline-flex; gap: 4px; align-items: center; }
 .seat .best .ic { color: var(--done); font-size: 15px; }
-.seat .sm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; color: var(--ink-2); }
+/* The line of coins and buildings, not the small tokens and program numbers. */
+.seat .sm:not(.tok, .pno) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; color: var(--ink-2); }
 .seat .coins { display: inline-flex; gap: 4px; align-items: center; font-weight: 750; color: var(--ink); }
 .seat .coins .ic { color: var(--coin); }
 .seat .ex { display: inline-flex; gap: 6px; align-items: center; }
@@ -488,7 +489,10 @@ button.plist-row:hover { background: var(--soft); box-shadow: inset 0 0 0 1.5px 
   background-color: #0c0d0e; background-image: url("arena-dark.svg");
 }
 .menu .themepick { position: absolute; top: 14px; right: 16px; color: #fff; }
-.menu .themepick .input { min-height: 34px; padding: 6px 8px 3px; font-size: 15px; }
+.menu .themepick { font-size: 15px; }
+.menu .themepick .opts { background: var(--bg); }
+.menu .themepick .opts button { min-height: 30px; padding: 5px 10px 2px; }
+.menu .themepick .opts button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
 .setup { min-height: 100vh; width: 100%; max-width: 516px; padding: 52px 24px 24px 64px; display: flex; flex-direction: column; gap: 18px; }
 .setup h1 { margin: 0; font-size: clamp(52px, 6vw, 76px); line-height: 1; font-weight: 700; color: #fff; }
 .tagline { margin-top: -6px; font-size: 20px; color: #fff; max-width: 26ch; }
@@ -501,7 +505,7 @@ button.plist-row:hover { background: var(--soft); box-shadow: inset 0 0 0 1.5px 
 .menu .btn.dark { align-self: flex-start; background: #2a1228; border-color: #fff; color: #fff; padding-inline: 18px; }
 .menu .btn.dark:hover { background: #4a1c33; }
 .menu .input { min-height: 46px; padding: 10px 14px 6px; font-size: 17px; color: var(--ink); min-width: 0; }
-.menu :is(.btn, .input, summary, a, [role=tab]):focus-visible { outline: 3px solid var(--focus, #2f6fed); outline-offset: 2px; }
+.menu :is(.btn, .input, .opts button, summary, a, [role=tab]):focus-visible { outline: 3px solid var(--focus, #2f6fed); outline-offset: 2px; }
 .menu-box { margin-top: 18px; background: var(--bg); border-radius: 14px; }
 .menu-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: var(--tabs); border-radius: 14px 14px 0 0; overflow: hidden; }
 .menu-tabs button { border: 0; background: transparent; min-height: 54px; padding: 4px 6px 0; font-weight: 600; cursor: pointer; }
@@ -528,10 +532,10 @@ button.plist-row:hover { background: var(--soft); box-shadow: inset 0 0 0 1.5px 
 .menu .credits { margin-top: auto; font-size: 13px; }
 .menu .credits a { color: inherit; }
 @media (max-width: 700px) {
-  .setup, .setup.lobby { max-width: none; padding: 36px 16px 20px; }
+  .setup, .setup.lobby { max-width: none; padding: 52px 16px 20px; }
   .menu-box { margin-top: 110px; }
   .menu .themepick { top: 4px; right: 8px; }
-  .menu .themepick span { display: none; }
+  .menu .themepick > span:first-child { display: none; }
 }
 .card { border: 1px solid var(--line); border-radius: 16px; background: var(--bg); padding: 14px; }
 .card h3 { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
@@ -679,8 +683,11 @@ span.bigdie { cursor: default; }
 .speeds { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 999px; overflow: hidden; background: var(--card); }
 .speeds button { border: 0; background: none; padding: 3px 10px; cursor: pointer; font-size: 12px; }
 .speeds button.on { background: var(--ink); color: var(--on-ink); }
-.pick { display: flex; align-items: center; gap: 6px; padding: 4px 9px; font-size: 12.5px; color: var(--ink); }
-.pick select { padding: 3px 6px; font-size: 12.5px; }
+.pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 9px; font-size: 12.5px; color: var(--ink); }
+.pick .opts { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--step); }
+.pick .opts button { border: 0; border-radius: 6px; padding: 3px 8px; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
+.pick .opts button:hover { color: var(--ink); }
+.pick .opts button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
 .seat.acted { animation: acted 1s ease-out; }
 @keyframes acted {
   0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pc) 70%, transparent); }
