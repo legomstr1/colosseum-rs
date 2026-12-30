@@ -464,6 +464,10 @@ impl Game {
         self.check(action).is_ok()
     }
 
+    pub fn is_last_round(&self) -> bool {
+        self.round >= self.rules().num_rounds
+    }
+
     /// Players ordered by final standing: best single event, then coins,
     /// then star awards held.
     pub fn ranking(&self) -> Vec<PlayerId> {
@@ -514,6 +518,13 @@ impl Game {
     /// moves that were legal when the game was played and aren't any more.
     pub fn apply_saved(&mut self, action: Action) -> Result<Vec<GameEvent>, IllegalAction> {
         if action == Action::PassInitiative && self.is_legal(&Action::PassAuctions) {
+            return Ok(self.perform(action));
+        }
+        if let Action::ProduceEvent { program, medals } = action
+            && let Some(p) = self.current_player()
+            && medals <= self.player(p).medals
+            && self.is_legal(&Action::ProduceFinalEvent { program })
+        {
             return Ok(self.perform(action));
         }
         self.apply(action)
@@ -579,7 +590,7 @@ impl Game {
                 Step::StartProducing => self.start_phase(Phase::Producing(Producing::default()), ev),
                 Step::Roll(turn) => self.roll_dice(turn, ev),
                 Step::EndProducing => {
-                    if self.round >= self.rules().num_rounds {
+                    if self.is_last_round() {
                         self.finish(ev);
                     } else {
                         self.start_closing(ev);
@@ -805,12 +816,16 @@ impl Game {
             Action::MedalMoveNoble { noble: i, delta } => {
                 format!("Spend a medal to move {} by {delta:+}", noble(*i))
             }
-            Action::ProduceEvent { program: id, medals } => {
+            Action::ProduceEvent { program: id, .. } | Action::ProduceFinalEvent { program: id } => {
+                let medals = match action {
+                    Action::ProduceEvent { medals, .. } => *medals,
+                    _ => self.current_player().map_or(0, |p| self.event_medals(p)),
+                };
                 let total = self
                     .current_player()
-                    .and_then(|p| self.event_preview(p, *id, *medals))
+                    .and_then(|p| self.event_preview(p, *id, medals))
                     .map_or(0, |pv| pv.breakdown.total());
-                if *medals > 0 {
+                if medals > 0 {
                     format!("Produce {} with {medals} medals: {total} spectators", program(*id))
                 } else {
                     format!("Produce {}: {total} spectators", program(*id))

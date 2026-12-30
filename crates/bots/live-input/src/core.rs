@@ -1116,14 +1116,11 @@ impl Core {
                 return Action::ExchangeSpecialEventForMedal;
             }
             let now = best_final_total(game, me);
-            // With no medals left to exchange it for, a SpecialEvent has to
-            // wait until one is spent, so spending one here gets it back.
-            let refund = if game.player(me).assets.count(Asset::SpecialEvent) > 0 { game.rules().scoring.medal_bonus } else { 0 };
             let mut best: Option<(u32, Action)> = None;
             for a in legal.iter().filter(|a| matches!(a, Action::MedalMoveNoble { .. })) {
                 let mut next = game.clone();
                 if next.apply(a.clone()).is_ok() {
-                    let v = best_final_total(&next, me) + refund;
+                    let v = best_final_total(&next, me);
                     if v > now && best.as_ref().is_none_or(|b| v > b.0) {
                         best = Some((v, a.clone()));
                     }
@@ -1134,14 +1131,14 @@ impl Core {
             }
         }
         let pl = game.player(me);
-        let medals = if final_round { pl.medals } else { 0 };
         let bonus = self.p.fresh_program_weight * game.rules().scoring.previous_program_bonus as f64;
         let after = (!final_round && self.p.show_token_weight + self.p.show_place_weight > 0.0).then(|| AfterShow::new(&self.p, game, me));
         legal
             .iter()
             .filter_map(|a| match a {
-                Action::ProduceEvent { program, medals: m } if *m == medals => {
-                    let pv = game.event_preview(me, *program, *m)?;
+                Action::ProduceEvent { program, medals: 0 } | Action::ProduceFinalEvent { program } => {
+                    let medals = if final_round { game.event_medals(me) } else { 0 };
+                    let pv = game.event_preview(me, *program, medals)?;
                     let fresh = pl.programs.iter().any(|q| q.id == *program && !q.produced);
                     let v = pv.breakdown.total() as f64
                         + if fresh && !final_round { bonus } else { 0.0 }
@@ -1391,7 +1388,7 @@ fn best_final_total(game: &Game, me: PlayerId) -> u32 {
     let p = game.player(me);
     p.programs
         .iter()
-        .filter_map(|q| game.event_preview(me, q.id, p.medals))
+        .filter_map(|q| game.event_preview(me, q.id, game.event_medals(me)))
         .map(|pv| pv.breakdown.total())
         .max()
         .unwrap_or(0)
@@ -1795,7 +1792,7 @@ mod tests {
     }
 
     /// Its last 8 coins buy a SpecialEvent token, which is a medal for its
-    /// event. No medals are left, so it gets that medal by spending one.
+    /// event though none are left in the supply.
     #[test]
     fn buys_a_special_event_with_its_last_coins() {
         let mut game = cdaqv0(308);
@@ -1816,7 +1813,6 @@ mod tests {
             game.apply(action).unwrap();
         }
         assert_eq!(game.player(me).assets.count(Asset::SpecialEvent), 0);
-        assert!(game.history().contains(&Action::ExchangeSpecialEventForMedal));
     }
 
     /// Two medals (6 points) buy a Horse (5) and a SpecialEvent (3).

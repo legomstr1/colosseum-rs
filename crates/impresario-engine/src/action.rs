@@ -64,6 +64,10 @@ pub enum Action {
     MedalMoveNoble { noble: usize, delta: i8 },
     /// Produce an owned program, spending `medals` for extra spectators.
     ProduceEvent { program: u8, medals: u32 },
+    /// The last round's event. Medals are worth nothing afterwards, so every
+    /// medal is spent on it, SpecialEvent tokens included. Games saved before
+    /// 2026-12-30 have a `ProduceEvent` here too.
+    ProduceFinalEvent { program: u8 },
     SkipEvent,
 
     // Phase 5: closing ceremonies

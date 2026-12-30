@@ -203,6 +203,7 @@ function arenaIcon(ev) {
 }
 const repeatIcon = (name, k, title) => (k ? `<span class="icons-n" title="${k} ${title}">${Array.from({ length: k }, () => icon(name)).join('')}</span>` : '');
 const roman = (face) => (Array.isArray(face) ? `${ROMAN[Math.min(...face)]}–${ROMAN[Math.max(...face)]}` : ROMAN[face] || String(face));
+const medalsIn = (text) => Number((text.match(/with (\d+) medals/) || [])[1] || 0);
 const spectatorsIn = (text) => Number((text.match(/(\d+) spectators/) || [])[1] || 0);
 
 function toast(lines) {
@@ -1298,7 +1299,7 @@ function producingStage(take) {
   const mine = me();
   take('MoveNoble', 'MoveNobleCombined');
   const medalMoves = take('MedalMoveNoble');
-  const produce = take('ProduceEvent');
+  const produce = take('ProduceEvent', 'ProduceFinalEvent');
   const skip = take('SkipEvent');
   const die = activeDie();
   const usable = new Set(legalOf('MoveNoble').map((l) => body(l.action).die));
@@ -1311,12 +1312,12 @@ function producingStage(take) {
   };
   // Once every die is used they only take room from the programs.
   const dice = ph.rolled && !ph.used.every(Boolean) ? `<div class="dicepair">${ph.dice.map((f, i) => (i ? `${ph.dice.length === 2 ? `<button class="link ${die === 'both' && !ui.medal ? 'on' : ''}" ${both ? `data-h="${on(() => { ui.die = 'both'; ui.medal = false; ui.noble = null; drawRing(); })}"` : 'disabled'} title="Both dice on one noble">+</button>` : ''}` : '') + dieBtn(f, i)).join('')}</div>` : '';
-  // Medals to spend on the event (each adds spectators). Unspent medals are
-  // worth nothing after the last round, so there all of them always count.
-  const medalValues = [...new Set(produce.map((l) => body(l.action).medals))].sort((a, b) => a - b);
+  // Medals to spend on the event (each adds spectators). In the last round the
+  // engine spends them all, SpecialEvent tokens included.
   const lastRound = view.round >= view.num_rounds;
+  const medalValues = lastRound ? [] : [...new Set(produce.map((l) => body(l.action).medals))].sort((a, b) => a - b);
   if (!medalValues.includes(ui.medals)) ui.medals = medalValues[0] ?? 0;
-  const spend = lastRound ? medalValues.at(-1) : ui.medals;
+  const spend = lastRound ? medalsIn(produce[0]?.text || '') : ui.medals;
   // Produced programs stay here: an event can be produced again.
   const cards = view.players[mine].programs.map((pr) => {
     const ev = event(pr.id);
@@ -1328,7 +1329,7 @@ function producingStage(take) {
       ${l ? `<span class="pscore">${icon('spectators')}${spectatorsIn(l.text)}</span>` : ''}`;
     return l ? `<button class="pcard" title="${esc(named(l.text))}" data-h="${on(() => act(l.action))}">${inner}</button>` : `<div class="pcard off">${inner}</div>`;
   }).join('');
-  const medalPick = medalValues.length < 2 ? ''
+  const medalPick = (lastRound ? !spend : medalValues.length < 2) ? ''
     : lastRound ? `<span class="medalpick">${icon('medal')}<b>${spend}</b></span><span class="muted">${spend === 1 ? 'Your medal is' : 'All your medals are'} counted in the scores</span>`
       : `<span class="medalpick">${icon('medal')}${stepperPlain(medalValues)}</span>`;
   const tools = [

@@ -98,6 +98,13 @@ impl Search<'_> {
         let mut actions = game.legal_actions();
         // These logs are from before passing also ended a player's bidding.
         actions.push(Action::PassInitiative);
+        // And from before the last event took every medal by itself.
+        let medals = game.player(p).medals;
+        for i in 0..actions.len() {
+            if let Action::ProduceFinalEvent { program } = actions[i] {
+                actions.extend((0..=medals).map(|medals| Action::ProduceEvent { program, medals }));
+            }
+        }
         if let (Phase::Trading { offer, .. }, Some(line)) = (game.phase(), self.log.get(at))
             && let Some((from, to, terms)) = parse_offer(line)
             && from == p

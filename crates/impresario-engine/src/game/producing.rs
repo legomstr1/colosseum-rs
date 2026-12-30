@@ -105,7 +105,12 @@ impl Game {
             }
         }
         for program in &me.programs {
-            if self.event_preview(p, program.id, 0).is_some() {
+            if self.event_preview(p, program.id, 0).is_none() {
+                continue;
+            }
+            if self.is_last_round() {
+                actions.push(Action::ProduceFinalEvent { program: program.id });
+            } else {
                 actions.extend((0..=me.medals).map(|medals| Action::ProduceEvent {
                     program: program.id,
                     medals,
@@ -116,13 +121,25 @@ impl Game {
         actions
     }
 
+    /// The most medals `p` can put into an event now. In the last round
+    /// SpecialEvent tokens count too: spent medals go back to the supply, so
+    /// a single medal, held or in the supply, is enough to exchange them all.
+    pub fn event_medals(&self, p: PlayerId) -> u32 {
+        let me = self.player(p);
+        if self.is_last_round() && me.medals + self.supply.medals > 0 {
+            me.medals + me.assets.count(Asset::SpecialEvent)
+        } else {
+            me.medals
+        }
+    }
+
     /// What producing `program` would score for player `p` right now, or
     /// `None` if they can't produce it.
     pub fn event_preview(&self, p: PlayerId, program: u8, medals: u32) -> Option<EventPreview> {
         let rules = self.rules();
         let me = self.player(p);
         let def = self.config().event(program)?;
-        if !me.owns_program(program) || medals > me.medals {
+        if !me.owns_program(program) || medals > self.event_medals(p) {
             return None;
         }
         let required_squares = *rules
@@ -196,13 +213,22 @@ impl Game {
                 self.supply.medals += 1;
                 moves.push((noble, delta as i32, false));
             }
-            Action::ProduceEvent { program, medals } => {
+            Action::ProduceEvent { .. } | Action::ProduceFinalEvent { .. } => {
+                let (program, medals) = match action {
+                    Action::ProduceEvent { program, medals } => (program, medals),
+                    Action::ProduceFinalEvent { program } => (program, self.event_medals(p)),
+                    _ => unreachable!(),
+                };
                 let preview = self.event_preview(p, program, medals).expect("legal event");
                 let spectators = preview.breakdown.total();
                 let round = self.round;
                 let me = &mut self.players[p.0];
-                me.medals -= medals;
-                self.supply.medals += medals;
+                // Tokens become medals from the supply and go straight back.
+                let exchanged = medals.saturating_sub(me.medals);
+                me.assets.remove(Asset::SpecialEvent, exchanged);
+                ev.extend((0..exchanged).map(|_| GameEvent::SpecialEventExchanged { player: p }));
+                me.medals -= medals - exchanged;
+                self.supply.medals += medals - exchanged;
                 me.coins += spectators;
                 if let Some(prog) = me.programs.iter_mut().find(|q| q.id == program) {
                     prog.produced = true;

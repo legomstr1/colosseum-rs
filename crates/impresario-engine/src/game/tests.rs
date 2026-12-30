@@ -291,3 +291,52 @@ fn games_saved_under_the_old_passing_rule_replay_as_played() {
     advance_until(&mut now, |g| matches!(g.phase(), Phase::Acquiring(_)));
     assert!(now.apply(Action::PassInitiative).is_err(), "not in new play");
 }
+
+/// The last round, with a player who has moved their nobles and holds
+/// `medals` medals and 2 SpecialEvent tokens; `supply` medals are left.
+fn last_event(medals: u32, supply: u32) -> (Game, PlayerId, u8) {
+    let mut game = new_game(3, 4);
+    advance_until(&mut game, |g| g.is_last_round() && matches!(&g.phase, Phase::Producing(p) if p.rolled && p.used.iter().all(|u| *u)));
+    let me = game.current_player().unwrap();
+    let player = &mut game.players[me.0];
+    player.medals = medals;
+    player.assets.remove(Asset::SpecialEvent, player.assets.count(Asset::SpecialEvent));
+    player.assets.add(Asset::SpecialEvent, 2);
+    player.assets.add(Asset::Joker, 6);
+    game.supply.medals = supply;
+    let program = player_program(&game, me);
+    (game, me, program)
+}
+
+fn player_program(game: &Game, p: PlayerId) -> u8 {
+    game.player(p).programs.iter().map(|q| q.id).find(|&id| game.event_preview(p, id, 0).is_some()).unwrap()
+}
+
+#[test]
+fn the_last_event_spends_every_medal_and_special_event() {
+    // (medals held, medals in the supply, medals that count)
+    for (held, supply, counted) in [(1, 5, 3), (1, 0, 3), (0, 1, 2), (0, 0, 0)] {
+        let (mut game, me, program) = last_event(held, supply);
+        assert!(!game.legal_actions().iter().any(|a| matches!(a, Action::ProduceEvent { .. })));
+        let plain = game.event_preview(me, program, 0).unwrap().breakdown.total();
+        let events = game.apply(Action::ProduceFinalEvent { program }).unwrap();
+        let scored = events.iter().find_map(|e| match e {
+            GameEvent::EventProduced { spectators, .. } => Some(*spectators),
+            _ => None,
+        });
+        assert_eq!(scored, Some(plain + counted * game.rules().scoring.medal_bonus));
+        assert_eq!(game.player(me).medals, 0);
+        assert_eq!(game.player(me).assets.count(Asset::SpecialEvent), if counted == 0 { 2 } else { 0 });
+        assert_eq!(game.supply.medals, held + supply, "tokens' medals go straight back");
+    }
+}
+
+#[test]
+fn last_events_from_old_saves_keep_the_medals_they_were_played_with() {
+    let (mut game, me, program) = last_event(2, 5);
+    assert!(game.apply(Action::ProduceEvent { program, medals: 1 }).is_err(), "not in new play");
+    assert!(game.apply_saved(Action::ProduceEvent { program, medals: 3 }).is_err(), "more than they held");
+    game.apply_saved(Action::ProduceEvent { program, medals: 1 }).unwrap();
+    assert_eq!(game.player(me).medals, 1);
+    assert_eq!(game.player(me).assets.count(Asset::SpecialEvent), 2);
+}
