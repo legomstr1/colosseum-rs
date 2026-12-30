@@ -167,7 +167,7 @@ pub struct Params {
     /// Decisions to look ahead for: b = bid or pass, o = which market to open,
     /// a = answers to offers, p = whether to make an offer, e = final event,
     /// i = loge, season ticket or expansion, m = also an event before the
-    /// final round.
+    /// final round, s = which show to put on.
     pub lookahead_kinds: String,
     /// Events to consider buying before the final round.
     pub lookahead_events: usize,

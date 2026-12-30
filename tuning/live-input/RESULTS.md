@@ -508,3 +508,7 @@ it departs from the plain bot gives +2.42 win points a move (se 0.66).
 Playing trades out too (`lookahead_offers` 2) gained 8.0 (se 3.2) against `core` but
 lost 4.3 (se 3.0) against the stand-ins for people, 350 games each, and took up to
 8.6 seconds between a player's turns. Rejected.
+
+Letting it buy one of the two best affordable events before the final round (kind `m`)
+made no difference, 1000 games per field: +0.20 (se 0.20) against `core`, +0.00 (se 0.25)
+against `person`, `person`, `core`. Left off.

@@ -25,6 +25,7 @@ fn choices(p: &Params, game: &Game, legal: &[Action], events: &[Action], first: 
         }
         (Phase::Investing { .. }, Action::BuildLoge | Action::BuySeasonTicket) => kinds.contains('i') && !last_round(game),
         (Phase::Investing { .. }, a) => kinds.contains('i') && !last_round(game) && best_expansion.as_ref() == Some(a),
+        (Phase::Producing(_), Action::ProduceEvent { medals: 0, .. }) => kinds.contains('s') && !last_round(game),
         _ => false,
     };
     // Cashing a medal or ending a phase is no choice of its own.
