@@ -9,27 +9,28 @@
 'use strict';
 
 // ---------- presentation theme (not game rules) ----------
+// bg and fg: the tile and its icon; dark: the one hue the dark theme draws both from.
 const TOKENS = {
-  Gladiator:    { bg: '#fcd4d4', fg: '#b3343a' },
-  Ship:         { bg: '#cdeef0', fg: '#1b7f88' },
-  Musician:     { bg: '#dcf5d2', fg: '#4c9a2a' },
-  Comedian:     { bg: '#fdeca0', fg: '#8f6c00' },
-  Priest:       { bg: '#ffffff', fg: '#5b616e' },
-  Horse:        { bg: '#ead9c6', fg: '#85552a' },
-  Lion:         { bg: '#ffd8b5', fg: '#c25a0c' },
-  Chariot:      { bg: '#e6dafc', fg: '#6a45c2' },
-  Cage:         { bg: '#eceef2', fg: '#7a808c' },
-  Torch:        { bg: '#9aa0aa', fg: '#2f333a' },
-  Scenery:      { bg: '#cfe2fb', fg: '#2c66b3' },
-  Decoration:   { bg: '#dde6bd', fg: '#5c6a1c' },
-  Joker:        { bg: '#ffffff', fg: '#3b3f48' },
-  Emperor:      { bg: '#fff1b8', fg: '#94700a' },
-  SpecialEvent: { bg: '#efe6ff', fg: '#7a4fc0' },
+  Gladiator:    { bg: '#fcd4d4', fg: '#b3343a', dark: '#ff7b80' },
+  Ship:         { bg: '#cdeef0', fg: '#1b7f88', dark: '#4fd0dc' },
+  Musician:     { bg: '#dcf5d2', fg: '#4c9a2a', dark: '#86d865' },
+  Comedian:     { bg: '#fdeca0', fg: '#8f6c00', dark: '#f2cc45' },
+  Priest:       { bg: '#ffffff', fg: '#5b616e', dark: '#e6e8ee' },
+  Horse:        { bg: '#ead9c6', fg: '#85552a', dark: '#d99e6a' },
+  Lion:         { bg: '#ffd8b5', fg: '#c25a0c', dark: '#ff9a4a' },
+  Chariot:      { bg: '#e6dafc', fg: '#6a45c2', dark: '#b195ff' },
+  Cage:         { bg: '#eceef2', fg: '#7a808c', dark: '#a9b2c2' },
+  Torch:        { bg: '#9aa0aa', fg: '#2f333a', dark: '#ffc27a' },
+  Scenery:      { bg: '#cfe2fb', fg: '#2c66b3', dark: '#74adff' },
+  Decoration:   { bg: '#dde6bd', fg: '#5c6a1c', dark: '#c3d15c' },
+  Joker:        { bg: '#ffffff', fg: '#3b3f48', dark: '#ffffff' },
+  Emperor:      { bg: '#fff1b8', fg: '#94700a', dark: '#ffd45e' },
+  SpecialEvent: { bg: '#efe6ff', fg: '#7a4fc0', dark: '#e795e0' },
 };
 const NOBLES = {
-  Emperor: { bg: '#ffd6d2', fg: '#a8241a' },
-  Consul:  { bg: '#d6e6ff', fg: '#1f57b8' },
-  Senator: { bg: '#ffeaa0', fg: '#7a5a00' },
+  Emperor: { bg: '#ffd6d2', fg: '#a8241a', dark: '#ff8a88' },
+  Consul:  { bg: '#d6e6ff', fg: '#1f57b8', dark: '#8dbbff' },
+  Senator: { bg: '#ffeaa0', fg: '#7a5a00', dark: '#f7cf55' },
 };
 // Tokens that can't change hands in a trade.
 const UNTRADEABLE = new Set(['Emperor', 'SpecialEvent']);
@@ -150,11 +151,12 @@ function subtract(have, minus) {
 }
 const sumMap = (m) => Object.values(m).reduce((s, x) => s + x, 0);
 
+const tileColors = (t) => `--c:${t.bg};--f:${t.fg};--d:${t.dark}`;
 // One token tile. Player tokens are always drawn one tile each.
 function tok(asset, size = '') {
-  const t = TOKENS[asset] || { bg: '#eee', fg: '#555' };
+  const t = TOKENS[asset] || { bg: '#eee', fg: '#555', dark: '#aaa' };
   const cls = ['tok', size, asset === 'Joker' ? 'joker' : '', t.bg === '#ffffff' ? 'white' : ''].join(' ');
-  return `<span class="${cls}" style="--c:${t.bg};color:${t.fg}" title="${asset}" data-a="${asset}">${icon(asset)}</span>`;
+  return `<span class="${cls}" style="${tileColors(t)}" title="${asset}" data-a="${asset}">${icon(asset)}</span>`;
 }
 // A player's tokens: one column per type; star types get a gold outline.
 function seatToks(i, size = 'xs') {
@@ -245,10 +247,21 @@ async function act(action) {
   }
 }
 
+// ---------- light or dark ----------
+// applyTheme (index.html) sets <html data-theme>; the colors are all in style.css.
+const THEMES = { auto: 'Auto', light: 'Light', dark: 'Dark' };
+let theme = applyTheme();
+const themePick = () => `<label class="pick themepick" title="Auto follows your device"><span>Theme</span> <select class="input" id="theme" aria-label="Theme">${Object.keys(THEMES).map((k) => `<option value="${k}" ${k === theme ? 'selected' : ''}>${THEMES[k]}</option>`).join('')}</select></label>`;
+function setTheme(t) {
+  theme = t;
+  try { localStorage.setItem('impresario.theme', t); } catch { /* storage blocked */ }
+  applyTheme();
+}
+
 // ---------- menu screen ----------
 // Every screen without a game (the menu, password, waiting room, joining)
 // stands in front of the arena at sunset (arena.svg).
-const menuPage = (inner, cls = '') => `<div class="menu"><div class="setup ${cls}">${inner}</div></div>`;
+const menuPage = (inner, cls = '') => `<div class="menu">${themePick()}<div class="setup ${cls}">${inner}</div></div>`;
 const MENU_TABS = [['local', 'Local'], ['host', 'Host'], ['join', 'Join']];
 let menuTab = 'local';
 const CREDITS = `<div class="hint credits">Icons by Lorc, Delapouite and Cathelineau from <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a>, under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>.</div>`;
@@ -349,7 +362,7 @@ function renderLogin() {
       <div class="tagline">Online games are for friends. Enter the password you were given.</div>
       <form class="card" id="loginform"><h3>Password</h3>
         <input class="input" id="password" type="password" autocomplete="current-password" ${login.busy ? 'disabled' : ''}>
-        ${login.error ? `<div class="hint" style="color:#a8241a;margin-top:8px">${esc(login.error)}</div>` : ''}
+        ${login.error ? `<div class="hint err" style="margin-top:8px">${esc(login.error)}</div>` : ''}
         <div class="btns" style="margin-top:12px"><button class="btn primary big" type="submit" ${login.busy ? 'disabled' : ''}>Enter</button></div>
       </form>`);
 }
@@ -567,12 +580,13 @@ function topBar() {
     <span class="gamebtns">
       ${view.replay ? '' : `<button class="btn small" ${canUndo() ? `data-h="${on(undo)}"` : 'disabled'} title="Take back your last move (U)">Undo</button>
       <button class="btn small" ${view.history_len ? `data-h="${on(enterReplay)}"` : 'disabled'} title="Step through the game so far (R)">Replay</button>`}
-      <details class="gamemenu"><summary class="btn small" title="Seed ${view.seed}">Game ▾</summary><div class="menu">
+      <details class="gamemenu"><summary class="btn small" title="Seed ${view.seed}">Game ▾</summary><div class="gm-list">
         <button class="btn small ghost" data-h="${on(saveGame)}" title="Download this game as a file">Save to file</button>
         ${view.online ? `<button class="btn small ghost" data-h="${on(copyInvite)}">Copy invite link</button>
         <button class="btn small ghost" data-h="${on(leaveOnline)}">Leave game</button>` : `<button class="btn small ghost" data-h="${on(pickSaveFile)}" title="Open a saved game file">Load from file</button>
         <button class="btn small ghost" data-h="${on(newGame)}">New game</button>`}
-        <label class="speedpick" title="How moves are played back">Animations <select class="input" id="speed">${Object.keys(SPEEDS).map((k) => `<option value="${k}" ${k === speed ? 'selected' : ''}>${SPEED_LABEL[k]}</option>`).join('')}</select></label></div></details></span></div>`;
+        <label class="pick" title="How moves are played back">Animations <select class="input" id="speed">${Object.keys(SPEEDS).map((k) => `<option value="${k}" ${k === speed ? 'selected' : ''}>${SPEED_LABEL[k]}</option>`).join('')}</select></label>
+        ${themePick()}</div></details></span></div>`;
 }
 
 // What's left in the shared supply: the counts show on the button, and the
@@ -850,14 +864,14 @@ function ringHtml(W, H, stage) {
     const title = `Square ${sq}${owner !== null ? ` · ${esc(pName(owner))}'s arena` : ''}${rest.has(sq) ? ' · resting place' : ''}`;
     const nobles = (at[sq] || []).map((i) => {
       const nb = view.nobles[i];
-      const style = `--nc:${NOBLES[nb.kind].bg};color:${NOBLES[nb.kind].fg}`;
+      const style = tileColors(NOBLES[nb.kind]);
       return movable.has(i)
         ? `<button class="noble ${ui.noble === i ? 'sel' : ''}" style="${style}" title="${nb.kind}" data-noble="${i}" data-h="${on(() => { ui.noble = ui.noble === i ? null : i; drawRing(); })}">${icon(nb.kind)}</button>`
         : `<span class="noble" style="${style}" title="${nb.kind}" data-noble="${i}">${icon(nb.kind)}</span>`;
     }).join('');
     const ghosts = (tg || []).map((t) => {
       const nb = view.nobles[t.noble];
-      return `<button class="gmove" title="Move ${nb.kind} ${t.label} to ${sq}" data-h="${on(() => act(t.action))}"><span class="noble" style="--nc:${NOBLES[nb.kind].bg};color:${NOBLES[nb.kind].fg}">${icon(nb.kind)}</span>${tg.length > 1 || ui.noble === null ? '' : `<span class="d">${t.label}</span>`}</button>`;
+      return `<button class="gmove" title="Move ${nb.kind} ${t.label} to ${sq}" data-h="${on(() => act(t.action))}"><span class="noble" style="${tileColors(NOBLES[nb.kind])}">${icon(nb.kind)}</span>${tg.length > 1 || ui.noble === null ? '' : `<span class="d">${t.label}</span>`}</button>`;
     }).join('');
     const growBtn = grow[sq] ? `<button class="grow" style="--pc:${pColor(me())}" title="${esc(grow[sq].text)}" data-h="${on(() => act(grow[sq].action))}">+</button>` : '';
     cells += `<div class="${cls}" data-sq="${sq}" style="grid-row:${r + 1};grid-column:${c + 1};${owner !== null ? `--pc:${pColor(owner)}` : ''}" title="${title}"><span class="num">${sq}</span>${nobles ? `<span class="nobles">${nobles}</span>` : ''}${ghosts ? `<span class="ghosts">${ghosts}</span>` : ''}${growBtn}</div>`;
@@ -1768,6 +1782,7 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'replay-range') { gotoStep(Number(e.target.value)); return; }
+  if (e.target.id === 'theme') { setTheme(e.target.value); return; }
   if (e.target.id === 'shuffle') {
     const o = window.impresarioOnline;
     if (o) o.setShuffle(e.target.checked); else setup.shuffle = e.target.checked;

@@ -20,7 +20,7 @@ fi
 
 static=crates/impresario-web/static
 cp "$static/favicon.ico" "$static/favicon.svg" "$static/apple-touch-icon.png" \
-  "$static/arena.svg" "$static/josefin-sans.woff2" "$static/josefin-sans-LICENSE.txt" "$out/"
+  "$static/arena.svg" "$static/arena-dark.svg" "$static/josefin-sans.woff2" "$static/josefin-sans-LICENSE.txt" "$out/"
 cp "$static/app.js" "$static/icons.js" "$static/style.css" crates/impresario-wasm/web/local.js crates/impresario-wasm/web/online.js "$out/"
 # Load the WebAssembly API before app.js boots; app.js waits on impresarioReady.
 sed 's#  <script src="/icons.js"></script>#  <script>window.impresarioReady = import("./local.js").then((m) => m.start());</script>\n&#' \
