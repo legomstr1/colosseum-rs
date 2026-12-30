@@ -1374,29 +1374,71 @@ fn best_dice_line(game: &Game, me: PlayerId, final_round: bool, depth: u32, meda
     best
 }
 
+/// Expand toward the nearest noble resting place the finished arena can still
+/// reach (landing a noble there earns a medal and it counts for the show), then
+/// toward a square with a noble on it now, then right.
 fn expansion(game: &Game, me: PlayerId, legal: &[Action]) -> Option<Action> {
-    let board = game.rules().board.size;
-    let arena = &game.player(me).arena;
-    let sides: Vec<Side> = [Side::Left, Side::Right]
+    let rules = game.rules();
+    let board = rules.board.size;
+    let arena = game.player(me).arena;
+    let room = rules.arena.max_squares.saturating_sub(arena.len);
+    [Side::Left, Side::Right]
         .into_iter()
         .filter(|s| legal.contains(&Action::ExpandArena { side: *s }))
-        .collect();
-    sides
-        .iter()
         .max_by_key(|s| {
-            let sq = arena.expansion_square(**s, board);
-            let resting = game.rules().is_resting_place(sq) as u32;
-            let noble_here = game.nobles().iter().any(|n| n.position == sq) as u32;
-            resting * 2 + noble_here
+            let sq = arena.expansion_square(*s, board);
+            let nearness = (0..room)
+                .map(|k| match s {
+                    Side::Left => (sq + board - k) % board,
+                    Side::Right => (sq + k) % board,
+                })
+                .take_while(|q| game.arena_owner(*q).is_none())
+                .position(|q| rules.is_resting_place(q))
+                .map_or(0, |k| room as usize - k);
+            let noble_here = game.nobles().iter().any(|n| n.position == sq);
+            (nearness, noble_here)
         })
-        .map(|s| Action::ExpandArena { side: *s })
+        .map(|side| Action::ExpandArena { side })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use impresario_engine::GameConfig;
+    use impresario_engine::agent::Agent;
     use std::sync::Arc;
+
+    /// From every starting arena, expanding all the way takes in a resting
+    /// place whenever one is within reach on either side.
+    #[test]
+    fn expansions_head_for_a_resting_place() {
+        let config = Arc::new(GameConfig::embedded());
+        for n in [3, 4, 5] {
+            for seat in 0..n {
+                let mut game = Game::new(config.clone(), n, 1).unwrap();
+                let rules = game.rules().clone();
+                let (size, max) = (rules.board.size, rules.arena.max_squares);
+                let start = game.players()[seat].arena;
+                let room = max - start.len;
+                let reachable = (1..=room).any(|k| {
+                    rules.is_resting_place((start.start + size - k) % size)
+                        || rules.is_resting_place((start.start + start.len - 1 + k) % size)
+                });
+                while game.players()[seat].arena.len < max {
+                    let me = game.current_player().unwrap();
+                    let legal = game.legal_actions();
+                    let expand = (me.0 == seat).then(|| expansion(&game, me, &legal)).flatten();
+                    let action = expand
+                        .or_else(|| legal.contains(&Action::EndInvesting).then_some(Action::EndInvesting))
+                        .unwrap_or_else(|| crate::CoreAgent::with_params(1, Params::default()).choose_action(&game, &legal));
+                    game.apply(action).unwrap();
+                }
+                let squares = game.players()[seat].arena.squares(size);
+                let reached = squares.iter().any(|q| rules.is_resting_place(*q));
+                assert_eq!(reached, reachable, "{n} players, seat {}: {squares:?}", seat + 1);
+            }
+        }
+    }
 
     /// 4 points are worth taking even if a rival gets 6.
     #[test]
