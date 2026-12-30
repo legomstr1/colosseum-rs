@@ -569,6 +569,8 @@ dependencies = [
  "clap",
  "impresario-bot-live-input",
  "impresario-engine",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

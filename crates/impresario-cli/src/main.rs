@@ -1,5 +1,7 @@
 //! Terminal front end: play against bots and other humans at one keyboard,
-//! or run bot-vs-bot simulations.
+//! run bot-vs-bot simulations, or analyze a saved game.
+
+mod analyze;
 
 use clap::{Parser, Subcommand};
 use impresario_bot_live_input::LiveInputAgent;
@@ -37,6 +39,17 @@ enum Command {
         #[arg(long, value_delimiter = ',', default_value = "live-input,live-input,live-input")]
         players: Vec<String>,
         #[arg(long, default_value_t = 100)]
+        games: u64,
+    },
+    /// Report on a saved game: scores, win chances and the decisions that mattered.
+    Analyze {
+        /// The game's JSON file, as saved from the browser.
+        file: PathBuf,
+        /// The player to report on, from 1 (default: the first human).
+        #[arg(long)]
+        seat: Option<usize>,
+        /// Games to play out per position. More is slower and less noisy.
+        #[arg(long, default_value_t = 200, value_parser = clap::value_parser!(u64).range(20..))]
         games: u64,
     },
 }
@@ -77,6 +90,7 @@ fn main() {
     }) {
         Command::Play { players } => play(config, &players, seed),
         Command::Sim { players, games } => simulate(config, &players, games, seed),
+        Command::Analyze { file, seat, games } => analyze::run(config, &file, seat, games).map(|r| print!("{r}")),
     };
     if let Err(e) = result {
         eprintln!("{e}");

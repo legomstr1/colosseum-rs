@@ -34,6 +34,9 @@ cargo run --release -p impresario-cli -- play --players human,live-input,live-in
 # Bot-only simulation
 cargo run --release -p impresario-cli -- sim --players live-input,live-input,live-input --games 500
 
+# Report on a saved game: win chances and the decisions that mattered
+cargo run --release -p impresario-cli -- analyze game.json
+
 # Browser GUI, then open http://127.0.0.1:8080
 cargo run --release -p impresario-web
 ```

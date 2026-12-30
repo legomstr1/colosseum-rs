@@ -313,6 +313,17 @@ impl Game {
         Ok(game)
     }
 
+    /// This game with its unseen luck drawn again from `seed`: the order of
+    /// the tokens still to come and the dice. Playing many of these out shows
+    /// what a position is worth. Its history no longer replays from its seed.
+    pub fn with_new_luck(&self, seed: u64) -> Self {
+        let mut game = self.clone();
+        game.rng = Rng::new(seed);
+        game.rng.shuffle(&mut game.green_pool);
+        game.rng.shuffle(&mut game.bag);
+        game
+    }
+
     // ---- Queries -------------------------------------------------------
 
     pub fn config(&self) -> &GameConfig {
