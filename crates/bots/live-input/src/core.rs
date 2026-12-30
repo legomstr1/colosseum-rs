@@ -663,6 +663,8 @@ pub struct Core {
     pending: Option<(PlayerId, bool, u32, u32, Assets)>,
     /// (round, player) whose offers we already countered.
     countered: HashSet<(u32, usize)>,
+    /// The noble moves of the last choice, best first.
+    dice_lines: Vec<Action>,
 }
 
 impl Core {
@@ -676,6 +678,7 @@ impl Core {
             money_log: Vec::new(),
             pending: None,
             countered: HashSet::new(),
+            dice_lines: vec![],
         }
     }
 
@@ -1269,8 +1272,10 @@ impl Core {
         if dice_moves {
             let shows = (self.p.dice_after_show && !final_round).then(|| ShowWorth::new(&self.p, game, me));
             let goal = DiceGoal { medal_moves: self.p.dice_medal_moves, medal_weight: self.p.dice_medal_weight, rivals: RivalNobles::new(&self.p, game, me), shows };
-            let (_, a) = best_dice_line(game, me, final_round, 2, &goal);
-            return a.expect("dice moves are legal");
+            let mut lines = dice_lines(game, me, final_round, 2, &goal);
+            lines.sort_by(|a, b| b.0.total_cmp(&a.0)); // stable: the first of equals stays first
+            self.dice_lines = lines.into_iter().map(|(_, a)| a).collect();
+            return self.dice_lines.first().expect("dice moves are legal").clone();
         }
         if final_round {
             if legal.contains(&Action::ExchangeSpecialEventForMedal) {
@@ -1349,12 +1354,14 @@ impl Core {
             return a;
         }
         let luck = self.rng.next_u64();
-        let events = if matches!(game.phase(), Phase::Investing { .. }) && !last_round(game) && self.p.lookahead_kinds.contains('m') {
+        let also = if matches!(game.phase(), Phase::Investing { .. }) && !last_round(game) && self.p.lookahead_kinds.contains('m') {
             self.better_programs(game, me, legal, self.p.lookahead_events)
+        } else if self.dice_lines.first() == Some(&a) && self.p.lookahead_kinds.contains('n') {
+            self.dice_lines.iter().take(self.p.lookahead_lines).cloned().collect()
         } else {
             vec![]
         };
-        let better = second_thoughts(&self.p, game, me, legal, &events, a.clone(), luck);
+        let better = second_thoughts(&self.p, game, me, legal, &also, a.clone(), luck);
         if better != a && matches!(a, Action::ProposeTrade { .. } | Action::CounterTrade { .. }) {
             self.pending = None; // that offer was never made
         }
@@ -1721,27 +1728,26 @@ impl RivalNobles {
     }
 }
 
-fn best_dice_line(game: &Game, me: PlayerId, final_round: bool, depth: u32, goal: &DiceGoal) -> (f64, Option<Action>) {
+fn best_dice_line(game: &Game, me: PlayerId, final_round: bool, depth: u32, goal: &DiceGoal) -> f64 {
     let still_rolling = matches!(game.phase(), Phase::Producing(pr) if pr.used.iter().any(|u| !u))
         && game.current_player() == Some(me);
     if depth == 0 || !still_rolling {
-        return (dice_value(game, me, final_round, goal) - goal.rivals.cost(game), None);
+        return dice_value(game, me, final_round, goal) - goal.rivals.cost(game);
     }
-    let mut best = (f64::NEG_INFINITY, None);
-    for a in game.legal_actions() {
-        if !matches!(a, Action::MoveNoble { .. } | Action::MoveNobleCombined { .. }) {
-            continue;
-        }
-        let mut next = game.clone();
-        if next.apply(a.clone()).is_err() {
-            continue;
-        }
-        let (v, _) = best_dice_line(&next, me, final_round, depth - 1, goal);
-        if v > best.0 {
-            best = (v, Some(a));
-        }
-    }
-    best
+    dice_lines(game, me, final_round, depth, goal).into_iter().map(|(v, _)| v).fold(f64::NEG_INFINITY, f64::max)
+}
+
+/// Every noble move we could make now, with what the rest of the dice can make
+/// of it.
+fn dice_lines(game: &Game, me: PlayerId, final_round: bool, depth: u32, goal: &DiceGoal) -> Vec<(f64, Action)> {
+    let moves = game.legal_actions().into_iter().filter(|a| matches!(a, Action::MoveNoble { .. } | Action::MoveNobleCombined { .. }));
+    moves
+        .filter_map(|a| {
+            let mut next = game.clone();
+            next.apply(a.clone()).ok()?;
+            Some((best_dice_line(&next, me, final_round, depth - 1, goal), a))
+        })
+        .collect()
 }
 
 /// Expand toward the nearest noble resting place the finished arena can still

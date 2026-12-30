@@ -512,3 +512,7 @@ lost 4.3 (se 3.0) against the stand-ins for people, 350 games each, and took up 
 Letting it buy one of the two best affordable events before the final round (kind `m`)
 made no difference, 1000 games per field: +0.20 (se 0.20) against `core`, +0.00 (se 0.25)
 against `person`, `person`, `core`. Left off.
+
+Looking ahead for which show to put on (kind `s`), 1000 games per field: +0.20 (se
+0.88) against `core` and +1.40 (se 0.87) against `person`, `person`, `core`, with the
+score up 0.36 and 0.39 (se 0.12 and 0.14).

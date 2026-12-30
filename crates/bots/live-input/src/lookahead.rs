@@ -8,7 +8,7 @@ use impresario_engine::{Action, Game, Phase, PlayerId};
 
 /// The other choices worth playing out, `first` (the bot's own) leading.
 /// Empty when this isn't a decision to look ahead for.
-fn choices(p: &Params, game: &Game, legal: &[Action], events: &[Action], first: &Action) -> Vec<Action> {
+fn choices(p: &Params, game: &Game, legal: &[Action], also: &[Action], first: &Action) -> Vec<Action> {
     let kinds = &p.lookahead_kinds;
     let min_bid = legal.iter().filter_map(|a| if let Action::Bid { amount } = a { Some(*amount) } else { None }).min();
     let opening = game.rules().acquiring.minimum_opening_bid;
@@ -34,13 +34,14 @@ fn choices(p: &Params, game: &Game, legal: &[Action], events: &[Action], first: 
         Action::ProposeTrade { .. } => kinds.contains('p'),
         Action::CounterTrade { .. } => kinds.contains('a'),
         Action::EndInvesting => kinds.contains('i') && !last_round(game),
+        Action::MoveNoble { .. } | Action::MoveNobleCombined { .. } => kinds.contains('n'),
         a => wanted(a),
     };
     if !ours {
         return vec![];
     }
     let mut out = vec![first.clone()];
-    out.extend(legal.iter().filter(|a| *a != first && (wanted(a) || events.contains(a))).cloned());
+    out.extend(legal.iter().filter(|a| *a != first && (wanted(a) || also.contains(a))).cloned());
     out
 }
 
@@ -60,11 +61,11 @@ fn play_out(plain: &Params, game: &Game, first: &Action, me: PlayerId, luck: u64
 }
 
 /// `first`, or a choice that beats it by more than chance.
-pub(crate) fn second_thoughts(p: &Params, game: &Game, me: PlayerId, legal: &[Action], events: &[Action], first: Action, luck: u64) -> Action {
+pub(crate) fn second_thoughts(p: &Params, game: &Game, me: PlayerId, legal: &[Action], also: &[Action], first: Action, luck: u64) -> Action {
     if p.lookahead_games == 0 || game.round() < p.lookahead_from {
         return first;
     }
-    let mut left = choices(p, game, legal, events, &first);
+    let mut left = choices(p, game, legal, also, &first);
     if left.len() < 2 {
         return first;
     }

@@ -167,10 +167,12 @@ pub struct Params {
     /// Decisions to look ahead for: b = bid or pass, o = which market to open,
     /// a = answers to offers, p = whether to make an offer, e = final event,
     /// i = loge, season ticket or expansion, m = also an event before the
-    /// final round, s = which show to put on.
+    /// final round, s = which show to put on, n = noble moves.
     pub lookahead_kinds: String,
     /// Events to consider buying before the final round.
     pub lookahead_events: usize,
+    /// Noble moves to consider.
+    pub lookahead_lines: usize,
     /// Another choice must do better by this many standard errors.
     pub lookahead_margin: f64,
     /// Swaps and money offers per trading turn in those games, to save time.
@@ -275,6 +277,7 @@ impl Default for Params {
             lookahead_from: 1,
             lookahead_kinds: "boapei".into(),
             lookahead_events: 2,
+            lookahead_lines: 6,
             lookahead_margin: 1.5,
             lookahead_offers: 0,
             lookahead_lead: 0.03,
