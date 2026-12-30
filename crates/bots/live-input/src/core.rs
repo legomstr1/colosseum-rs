@@ -1103,6 +1103,9 @@ impl Core {
     // --------------------------------------------------------------- produce
 
     fn produce(&mut self, game: &Game, me: PlayerId, legal: &[Action]) -> Action {
+        if legal.contains(&Action::RollDice) {
+            return Action::RollDice;
+        }
         let final_round = last_round(game);
         let dice_moves = legal
             .iter()

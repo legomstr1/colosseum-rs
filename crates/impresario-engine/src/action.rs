@@ -54,6 +54,11 @@ pub enum Action {
     EndTrading,
 
     // Phase 4: producing
+    /// Roll the dice. Until then medals can move nobles; from the roll until
+    /// every die is used they can't. Games saved before 2026-12-30 have no
+    /// `RollDice`: the dice rolled by themselves
+    /// ([`Game::apply_saved`](crate::Game::apply_saved)).
+    RollDice,
     /// Move a noble clockwise by one die. `distance` is the die's value, or
     /// the chosen value for a choice face.
     MoveNoble { noble: usize, die: usize, distance: u8 },

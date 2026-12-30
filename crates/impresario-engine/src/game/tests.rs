@@ -20,7 +20,7 @@ fn advance_until(game: &mut Game, pred: impl Fn(&Game) -> bool) {
             Phase::Producing(_) => game
                 .legal_actions()
                 .into_iter()
-                .find(|a| matches!(a, Action::MoveNoble { .. } | Action::SkipEvent))
+                .find(|a| matches!(a, Action::RollDice | Action::MoveNoble { .. } | Action::SkipEvent))
                 .unwrap(),
             _ => game.legal_actions()[0].clone(),
         };
@@ -339,4 +339,54 @@ fn last_events_from_old_saves_keep_the_medals_they_were_played_with() {
     game.apply_saved(Action::ProduceEvent { program, medals: 1 }).unwrap();
     assert_eq!(game.player(me).medals, 1);
     assert_eq!(game.player(me).assets.count(Asset::SpecialEvent), 2);
+}
+
+/// The first producing turn, before the roll, with a medal in hand.
+fn before_the_roll() -> (Game, PlayerId) {
+    let mut game = new_game(3, 4);
+    advance_until(&mut game, |g| matches!(&g.phase, Phase::Producing(_)));
+    let me = game.current_player().unwrap();
+    game.players[me.0].medals = 2;
+    (game, me)
+}
+
+#[test]
+fn medals_move_nobles_before_the_roll_but_not_between_it_and_the_dice() {
+    let medal_moves = |g: &Game| g.legal_actions().iter().any(|a| matches!(a, Action::MedalMoveNoble { .. }));
+    let (mut game, me) = before_the_roll();
+    assert!(game.is_legal(&Action::RollDice));
+    assert!(!game.is_legal(&Action::SkipEvent), "the dice come first");
+    assert!(!game.legal_actions().iter().any(|a| matches!(a, Action::MoveNoble { .. })));
+
+    let from = game.nobles[0].position;
+    game.apply(Action::MedalMoveNoble { noble: 0, delta: 1 }).unwrap();
+    assert_eq!(game.nobles[0].position, (from + 1) % game.rules().board.size);
+    assert_eq!(game.player(me).medals, 1);
+    assert_eq!(game.current_player(), Some(me));
+    assert!(game.is_legal(&Action::RollDice), "still to roll");
+
+    game.apply(Action::RollDice).unwrap();
+    assert!(!game.is_legal(&Action::RollDice), "one roll a turn");
+    assert!(!medal_moves(&game), "not between the roll and the dice");
+    advance_until(&mut game, |g| matches!(&g.phase, Phase::Producing(p) if p.used.iter().all(|u| *u)));
+    assert_eq!(game.current_player(), Some(me));
+    assert!(medal_moves(&game), "again once the dice are used");
+}
+
+#[test]
+fn old_saves_without_rolls_keep_their_dice() {
+    let (mut now, _) = before_the_roll();
+    let mut old = now.clone();
+    let rolled = now.apply(Action::RollDice).unwrap();
+    let action = now.legal_actions().into_iter().find(|a| matches!(a, Action::MoveNoble { .. })).unwrap();
+    let moved = now.apply(action.clone()).unwrap();
+
+    assert!(old.apply(action.clone()).is_err(), "not in new play");
+    let before = old.clone();
+    assert!(old.apply_saved(Action::MoveNoble { noble: 0, die: 0, distance: 99 }).is_err());
+    assert_eq!(old, before, "a refused move changes nothing");
+    let events = old.apply_saved(action).unwrap();
+    assert_eq!(events, [rolled, moved].concat());
+    assert_eq!(old.phase(), now.phase());
+    assert_eq!(old.nobles(), now.nobles());
 }

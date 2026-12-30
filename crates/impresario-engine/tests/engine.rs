@@ -76,7 +76,7 @@ fn advance_until(game: &mut Game, pred: impl Fn(&Game) -> bool) {
             Phase::Producing(_) => game
                 .legal_actions()
                 .into_iter()
-                .find(|a| matches!(a, Action::MoveNoble { .. } | Action::SkipEvent))
+                .find(|a| matches!(a, Action::RollDice | Action::MoveNoble { .. } | Action::SkipEvent))
                 .unwrap(),
             _ => game.legal_actions()[0].clone(),
         };

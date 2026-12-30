@@ -1298,6 +1298,7 @@ function producingStage(take) {
   const ph = phaseBody(view.phase);
   const mine = me();
   take('MoveNoble', 'MoveNobleCombined');
+  const rollNow = take('RollDice');
   const medalMoves = take('MedalMoveNoble');
   const produce = take('ProduceEvent', 'ProduceFinalEvent');
   const skip = take('SkipEvent');
@@ -1312,6 +1313,10 @@ function producingStage(take) {
   };
   // Once every die is used they only take room from the programs.
   const dice = ph.rolled && !ph.used.every(Boolean) ? `<div class="dicepair">${ph.dice.map((f, i) => (i ? `${ph.dice.length === 2 ? `<button class="link ${die === 'both' && !ui.medal ? 'on' : ''}" ${both ? `data-h="${on(() => { ui.die = 'both'; ui.medal = false; ui.noble = null; drawRing(); })}"` : 'disabled'} title="Both dice on one noble">+</button>` : ''}` : '') + dieBtn(f, i)).join('')}</div>` : '';
+  // Before the roll the dice are blank, and medals can still move nobles.
+  const { loge_count, base_count } = rules().dice;
+  const roll = rollNow.length ? `<button class="rollbtn" data-h="${on(() => act('RollDice'))}">
+    <span class="dicepair">${'<span class="bigdie"></span>'.repeat(view.players[mine].loge ? loge_count : base_count)}</span><span class="btn primary big">Roll</span></button>` : '';
   // Medals to spend on the event (each adds spectators). In the last round the
   // engine spends them all, SpecialEvent tokens included.
   const lastRound = view.round >= view.num_rounds;
@@ -1337,7 +1342,7 @@ function producingStage(take) {
     medalPick,
     skip.length ? `<button class="btn small ghost" data-h="${on(() => act('SkipEvent'))}">Skip</button>` : '',
   ].join('');
-  return `<div class="prod">${dice}<div class="pcards">${cards || ''}</div></div>${tools.trim() ? `<div class="st-foot pinned">${tools}</div>` : ''}`;
+  return `<div class="prod">${roll}${dice}<div class="pcards">${cards || ''}</div></div>${tools.trim() ? `<div class="st-foot pinned">${tools}</div>` : ''}`;
 }
 function stepperPlain(values) {
   const i = values.indexOf(ui.medals);

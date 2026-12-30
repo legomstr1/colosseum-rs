@@ -189,7 +189,6 @@ enum Step {
     SetInitiator(PlayerId),
     EndAcquiring,
     StartProducing,
-    Roll(usize),
     EndProducing,
     ClearDonation,
     EndRound,
@@ -527,6 +526,18 @@ impl Game {
         {
             return Ok(self.perform(action));
         }
+        // The dice used to roll by themselves when a turn began. Nothing else
+        // draws from the RNG in between, so rolling now gives the same dice.
+        if matches!(action, Action::MoveNoble { .. } | Action::MoveNobleCombined { .. })
+            && let Phase::Producing(Producing { turn, rolled: false, .. }) = self.phase
+        {
+            let mut rolled = self.clone();
+            let mut ev = Vec::new();
+            rolled.roll_dice(self.seat(turn), turn, &mut ev);
+            ev.extend(rolled.apply(action)?);
+            *self = rolled;
+            return Ok(ev);
+        }
         self.apply(action)
     }
 
@@ -588,7 +599,6 @@ impl Game {
                     );
                 }
                 Step::StartProducing => self.start_phase(Phase::Producing(Producing::default()), ev),
-                Step::Roll(turn) => self.roll_dice(turn, ev),
                 Step::EndProducing => {
                     if self.is_last_round() {
                         self.finish(ev);
@@ -627,7 +637,6 @@ impl Game {
                 }),
             Phase::Trading { turn, .. } if *turn >= n => Step::StartProducing,
             Phase::Producing(p) if p.turn >= n => Step::EndProducing,
-            Phase::Producing(p) if !p.rolled => Step::Roll(p.turn),
             Phase::Closing(c) if c.discard_queue.is_empty() => match c.donation {
                 Some((receiver, donor))
                     if receiver != donor && self.player(donor).assets.iter().any(|(a, _)| a.is_standard()) =>
@@ -807,6 +816,7 @@ impl Game {
                 terms.give, terms.give_coins, terms.receive, terms.receive_coins
             ),
             Action::EndTrading => "End trading".into(),
+            Action::RollDice => "Roll the dice".into(),
             Action::MoveNoble { noble: i, die, distance } => {
                 format!("Move {} by {distance} (die {})", noble(*i), die + 1)
             }

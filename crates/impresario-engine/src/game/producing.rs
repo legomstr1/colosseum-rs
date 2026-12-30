@@ -1,5 +1,6 @@
 //! Phase 4: in turn order, each player rolls, moves nobles, then may
-//! produce one event.
+//! produce one event. Medals can move nobles before the roll and after the
+//! dice are used, but not in between.
 
 use super::{Game, Phase, ProducedEvent};
 use crate::action::Action;
@@ -46,8 +47,7 @@ pub struct EventPreview {
 }
 
 impl Game {
-    pub(super) fn roll_dice(&mut self, turn: usize, ev: &mut Vec<GameEvent>) {
-        let p = self.seat(turn);
+    pub(super) fn roll_dice(&mut self, p: PlayerId, turn: usize, ev: &mut Vec<GameEvent>) {
         let dice_rules = self.rules().dice.clone();
         let count = if self.player(p).loge {
             dice_rules.loge_count
@@ -96,6 +96,9 @@ impl Game {
         }
 
         let me = self.player(p);
+        if !pr.rolled {
+            actions.push(Action::RollDice);
+        }
         if me.medals > 0 {
             let max = self.rules().medals.max_noble_move as i8;
             for noble in 0..self.nobles.len() {
@@ -103,6 +106,9 @@ impl Game {
                     actions.push(Action::MedalMoveNoble { noble, delta });
                 }
             }
+        }
+        if !pr.rolled {
+            return actions;
         }
         for program in &me.programs {
             if self.event_preview(p, program.id, 0).is_none() {
@@ -198,6 +204,10 @@ impl Game {
         let mut end_turn = false;
         let mut moves: Vec<(usize, i32, bool)> = Vec::new(); // (noble, distance, earns medal)
         match action {
+            Action::RollDice => {
+                let turn = pr.turn;
+                self.roll_dice(p, turn, ev);
+            }
             Action::MoveNoble { noble, die, distance } => {
                 pr.used[die] = true;
                 pr.moved.push(noble);
