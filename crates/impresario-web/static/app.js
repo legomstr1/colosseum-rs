@@ -245,10 +245,21 @@ async function act(action) {
   }
 }
 
+// ---------- light or dark ----------
+// applyTheme (index.html) sets <html data-theme>; the colors are all in style.css.
+const THEMES = { auto: 'Auto', light: 'Light', dark: 'Dark' };
+let theme = applyTheme();
+const themePick = () => `<label class="pick themepick" title="Auto follows your device"><span>Theme</span> <select class="input" id="theme" aria-label="Theme">${Object.keys(THEMES).map((k) => `<option value="${k}" ${k === theme ? 'selected' : ''}>${THEMES[k]}</option>`).join('')}</select></label>`;
+function setTheme(t) {
+  theme = t;
+  try { localStorage.setItem('impresario.theme', t); } catch { /* storage blocked */ }
+  applyTheme();
+}
+
 // ---------- menu screen ----------
 // Every screen without a game (the menu, password, waiting room, joining)
 // stands in front of the arena at sunset (arena.svg).
-const menuPage = (inner, cls = '') => `<div class="menu"><div class="setup ${cls}">${inner}</div></div>`;
+const menuPage = (inner, cls = '') => `<div class="menu">${themePick()}<div class="setup ${cls}">${inner}</div></div>`;
 const MENU_TABS = [['local', 'Local'], ['host', 'Host'], ['join', 'Join']];
 let menuTab = 'local';
 const CREDITS = `<div class="hint credits">Icons by Lorc, Delapouite and Cathelineau from <a href="https://game-icons.net" target="_blank" rel="noopener">game-icons.net</a>, under <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>.</div>`;
@@ -345,7 +356,7 @@ function renderLogin() {
       <div class="tagline">Online games are for friends. Enter the password you were given.</div>
       <form class="card" id="loginform"><h3>Password</h3>
         <input class="input" id="password" type="password" autocomplete="current-password" ${login.busy ? 'disabled' : ''}>
-        ${login.error ? `<div class="hint" style="color:#a8241a;margin-top:8px">${esc(login.error)}</div>` : ''}
+        ${login.error ? `<div class="hint err" style="margin-top:8px">${esc(login.error)}</div>` : ''}
         <div class="btns" style="margin-top:12px"><button class="btn primary big" type="submit" ${login.busy ? 'disabled' : ''}>Enter</button></div>
       </form>`);
 }
@@ -562,12 +573,13 @@ function topBar() {
     <span class="gamebtns">
       ${view.replay ? '' : `<button class="btn small" ${canUndo() ? `data-h="${on(undo)}"` : 'disabled'} title="Take back your last move (U)">Undo</button>
       <button class="btn small" ${view.history_len ? `data-h="${on(enterReplay)}"` : 'disabled'} title="Step through the game so far (R)">Replay</button>`}
-      <details class="gamemenu"><summary class="btn small" title="Seed ${view.seed}">Game ▾</summary><div class="menu">
+      <details class="gamemenu"><summary class="btn small" title="Seed ${view.seed}">Game ▾</summary><div class="gm-list">
         <button class="btn small ghost" data-h="${on(saveGame)}" title="Download this game as a file">Save to file</button>
         ${view.online ? `<button class="btn small ghost" data-h="${on(copyInvite)}">Copy invite link</button>
         <button class="btn small ghost" data-h="${on(leaveOnline)}">Leave game</button>` : `<button class="btn small ghost" data-h="${on(pickSaveFile)}" title="Open a saved game file">Load from file</button>
         <button class="btn small ghost" data-h="${on(newGame)}">New game</button>`}
-        <label class="speedpick" title="How moves are played back">Animations <select class="input" id="speed">${Object.keys(SPEEDS).map((k) => `<option value="${k}" ${k === speed ? 'selected' : ''}>${SPEED_LABEL[k]}</option>`).join('')}</select></label></div></details></span></div>`;
+        <label class="pick" title="How moves are played back">Animations <select class="input" id="speed">${Object.keys(SPEEDS).map((k) => `<option value="${k}" ${k === speed ? 'selected' : ''}>${SPEED_LABEL[k]}</option>`).join('')}</select></label>
+        ${themePick()}</div></details></span></div>`;
 }
 
 // What's left in the shared supply: the counts show on the button, and the
@@ -1763,6 +1775,7 @@ document.addEventListener('input', (e) => {
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'replay-range') { gotoStep(Number(e.target.value)); return; }
+  if (e.target.id === 'theme') { setTheme(e.target.value); return; }
   if (e.target.id === 'speed') { setSpeed(e.target.value); return; }
   if (e.target.id === 'pname') {
     // Already sitting in a waiting room: rename the seat.
