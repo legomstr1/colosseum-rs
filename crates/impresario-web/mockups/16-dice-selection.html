@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impresario dice mockups</title>
+<meta name="claude:search" content="Five playable mockups of how a player picks dice and moves nobles in the board game Impresario. Switch between them with the tabs along the top; each plays a full turn on a ring-shaped board, and the dice can be rolled again.">
+<link rel="stylesheet" href="../static/style.css">
+<style>
+  /* Five ways to pick dice, all playable on the same position. The board,
+     dice and colors are the game's own style.css; only what differs is here. */
+  body { overflow: auto; }
+  .mock { min-height: 100vh; height: 100vh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; padding: 12px 18px 16px; }
+  .top { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tabs button { border: 1px solid var(--line-strong); background: var(--bg); border-radius: 10px; padding: 9px 14px; cursor: pointer; font-weight: 600; }
+  .tabs button[aria-selected=true] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+  .about { margin: 0; color: var(--ink-2b); font-size: 15px; line-height: 1.45; max-width: 95ch; }
+  #ring { min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  :is(button, .drag):focus-visible { outline: 3px solid var(--p0); outline-offset: 2px; }
+  .drag { touch-action: none; cursor: grab; }
+  .noble .ic { pointer-events: none; }
+  .noble { transition: opacity .15s; }
+  .ring.picking .nobles .noble:not(.sel) { opacity: .4; }
+  .ring .can { animation: can 1.6s ease-in-out infinite; }
+  @keyframes can { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--p0) 45%, transparent); } }
+  .noble.over, .bigdie.over { outline: 4px solid var(--p0); outline-offset: 2px; }
+  .sq.hot { border: 2px solid var(--ink); background: var(--gold-soft); }
+  .landing { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 4px; border: 0; background: none; cursor: pointer; border-radius: 9px; }
+  .landing .minidie { white-space: nowrap; min-width: calc(var(--s) * .3); height: calc(var(--s) * .3); font-size: max(10px, calc(var(--s) * .16)); padding: 0 4px; box-shadow: 0 2px 0 var(--die-edge); }
+  /* A noble already there stays clickable: the landing takes the corner. */
+  .sq:has(.nobles) .landing { inset: 52% 0 0 0; justify-content: flex-end; padding: 0 4px 4px 0; z-index: 3; }
+  .sq:has(.nobles) .landing .minidie { height: calc(var(--s) * .26); }
+  .sq:has(.nobles) .landing .noble { width: 34% !important; }
+  .carry { position: fixed; z-index: 50; pointer-events: none; transform: translate(-50%, -50%) rotate(-4deg); filter: drop-shadow(0 8px 10px rgba(0,0,0,.3)); }
+  .carry .noble { width: 52px; }
+  .bigdie.dim { opacity: .35; }
+  .bigdie.lift { transform: translateY(-3px); border-color: var(--ink); box-shadow: 0 4px 0 var(--ink); }
+  .bigdie .piece, .slot .noble { width: 44px; }
+  .slot { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .slot .seat { width: 48px; height: 48px; border-radius: 12px; border: 2px dashed var(--line-strong); display: flex; align-items: center; justify-content: center; }
+  .slot .seat.full { border: 0; }
+  .stack { display: flex; }
+  .stack .bigdie + .bigdie { margin-left: -14px; }
+  .plans { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+  .plan { border: 1.5px solid var(--line-strong); background: var(--card); border-radius: 18px; padding: 16px 20px; cursor: pointer; display: flex; flex-direction: column; gap: 14px; align-items: center; font-weight: 650; font-size: 16px; }
+  .plan:hover { border-color: var(--ink); box-shadow: 0 4px 0 var(--line-strong); transform: translateY(-2px); }
+  .plan .pic { display: flex; gap: 20px; align-items: center; }
+  .plan .pair { display: flex; gap: 6px; align-items: center; }
+  .plan .minidie { min-width: 34px; height: 34px; font-size: 15px; border-radius: 9px; padding: 0 6px; }
+  .pawn { width: 34px; height: 34px; border-radius: 9px; background: var(--soft); border: 1px solid var(--line-strong); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; font-size: 22px; }
+  .steps { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .steps .bigdie { min-width: 56px; }
+  .steps .sep { width: 1.5px; height: 48px; background: var(--line-strong); }
+  .grid { border-collapse: separate; border-spacing: 5px; }
+  .grid th { font-weight: 500; padding: 0 2px 2px; }
+  .grid th .minidie { min-width: 28px; height: 28px; font-size: 13px; }
+  .grid th .minidie + .minidie { margin-left: 2px; }
+  .grid .gap { border-left: 2px solid var(--line-strong); padding-left: 8px; }
+  .grid .noble { width: 34px; }
+  .cell { min-width: 62px; height: 36px; border-radius: 9px; border: 1px solid var(--line); background: var(--soft); cursor: pointer; display: flex; gap: 5px; align-items: center; justify-content: center; font-weight: 700; padding: 0 6px; color: var(--faint-2); }
+  .cell:hover { border-color: var(--ink); }
+  .cell.up { background: var(--good-bg); color: var(--good); }
+  .cell.down { background: var(--short); color: var(--short-ink); }
+  .cell .ic { font-size: 16px; }
+  .gone { opacity: .3; }
+  .done { display: flex; flex-direction: column; gap: 16px; align-items: center; }
+  .done .st-row { font-size: 22px; font-weight: 750; }
+  .done .noble { width: 48px; }
+  .foot { display: flex; gap: 8px; }
+  .stage { user-select: none; }
+  @media (max-width: 899px) {
+    .mock { height: auto; padding: 10px 12px 20px; }
+    .tabs button { padding: 9px 11px; }
+    .stage { min-height: 230px; padding: 16px 10px; }
+    .cell { min-width: 35px; padding: 0 2px; font-size: 12px; }
+    .ring .nobles .noble { width: 62%; }
+    .grid { border-spacing: 3px; }
+    .grid .noble { width: 24px; }
+    .grid th .minidie { min-width: 20px; height: 24px; font-size: 11px; padding: 0 2px; }
+    .grid .gap { padding-left: 4px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .ring .can { animation: none; outline: 2px solid var(--p0); } }
+</style>
+</head>
+<body>
+<div class="mock">
+  <div class="top">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <span class="spacer"></span>
+    <button class="btn" id="count"></button>
+    <button class="btn" id="again">Roll again</button>
+  </div>
+  <p class="about" id="about"></p>
+  <div id="ring"></div>
+</div>
+<script src="../static/icons.js"></script>
+<script>
+'use strict';
+{
+const N = 36;
+const REST = new Set([0, 6, 12, 19, 26, 30]);
+const ARENAS = [{ start: 8, len: 3 }, { start: 20, len: 3 }, { start: 31, len: 3 }]; // yours is the first
+const WORTH = { Emperor: 7, Consul: 5, Senator: 3 };
+const HUES = {
+  Emperor: { bg: '#ffd6d2', fg: '#a8241a', dark: '#ff8a88' },
+  Consul: { bg: '#d6e6ff', fg: '#1f57b8', dark: '#8dbbff' },
+  Senator: { bg: '#ffeaa0', fg: '#7a5a00', dark: '#f7cf55' },
+};
+const START = [['Emperor', 4], ['Senator', 6], ['Consul', 14], ['Senator', 24], ['Consul', 28], ['Senator', 35]];
+const FACES = [[1, 2, 3], 2, 3, 4, 5, 6];
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const roman = (f) => (Array.isArray(f) ? `${ROMAN[f[0]]}–${ROMAN[f[f.length - 1]]}` : ROMAN[f]);
+const vals = (f) => (Array.isArray(f) ? f : [f]);
+const icon = (k) => `<svg class="ic" viewBox="0 0 512 512" aria-hidden="true"><path fill="currentColor" d="${ICON_PATHS[k]}"/></svg>`;
+const hue = (k) => `--c:${HUES[k].bg};--f:${HUES[k].fg};--d:${HUES[k].dark}`;
+const tile = (k, cls = '') => `<span class="noble ${cls}" style="${hue(k)}">${icon(k)}</span>`;
+const mini = (f) => `<span class="minidie">${roman(f)}</span>`;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const owner = (sq) => ARENAS.findIndex((a) => (sq - a.start + N) % N < a.len);
+
+let mode = 'a';
+let two = true;
+let S;
+const deal = (dice) => {
+  S = { nobles: START.map(([kind, at]) => ({ kind, at })), dice, used: dice.map(() => false), moved: [], medals: 0, sel: null, die: null, plan: null, dist: null, trail: [] };
+};
+const rollDice = () => deal(Array.from({ length: two ? 2 : 1 }, () => FACES[Math.floor(Math.random() * 6)]));
+
+// Every move a noble can make: {noble, to, dist, dice: [indices used], parts: [distance from each]}.
+function moves(noble) {
+  if (S.moved.includes(noble)) return [];
+  const at = S.nobles[noble].at;
+  const out = [];
+  const add = (parts, dice) => {
+    const dist = parts.reduce((t, d) => t + d, 0);
+    // Two ways to one square: keep the first, which spends the plainer die.
+    const to = (at + dist) % N;
+    if (!out.some((m) => m.to === to)) out.push({ noble, to, dist, dice, parts });
+  };
+  const left = S.dice.map((_, i) => i).filter((i) => !S.used[i]).sort((a, b) => vals(S.dice[a]).length - vals(S.dice[b]).length);
+  left.forEach((i) => vals(S.dice[i]).forEach((d) => add([d], [i])));
+  if (left.length === 2) vals(S.dice[0]).forEach((a) => vals(S.dice[1]).forEach((b) => add([a, b], [0, 1])));
+  return out;
+}
+const allMoves = () => S.nobles.flatMap((_, i) => moves(i));
+const finished = () => S.used.every(Boolean);
+
+function play(m) {
+  const from = $(`[data-noble="${m.noble}"]`)?.getBoundingClientRect();
+  const nb = S.nobles[m.noble];
+  const medal = REST.has(m.to) ? 1 : 0;
+  S.trail.push({ noble: m.noble, from: nb.at, to: m.to, dice: m.dice, medal });
+  nb.at = m.to;
+  S.medals += medal;
+  m.dice.forEach((i) => { S.used[i] = true; });
+  S.moved.push(m.noble);
+  S.sel = S.die = S.dist = null;
+  draw();
+  const el = $(`[data-noble="${m.noble}"]`);
+  if (from && el && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const r = el.getBoundingClientRect();
+    el.animate([{ transform: `translate(${from.left - r.left}px,${from.top - r.top}px)` }, { transform: 'none' }], { duration: 380, easing: 'ease-in-out' });
+  }
+}
+function takeBack(noble) {
+  const i = S.trail.findIndex((t) => t.noble === noble);
+  const [t] = S.trail.splice(i, 1);
+  S.nobles[noble].at = t.from;
+  S.medals -= t.medal;
+  t.dice.forEach((d) => { S.used[d] = false; });
+  S.moved = S.moved.filter((n) => n !== noble);
+  S.sel = null;
+  draw();
+}
+
+// ---------- the board ----------
+function fit(W, H, g) {
+  let best = null;
+  for (let w = 6; w <= 14; w++) {
+    const h = 20 - w;
+    const s = Math.floor(Math.min((W - (w - 1) * g) / w, (H - (h - 1) * g) / h));
+    if (!best || s > best.s || (s === best.s && w > best.w)) best = { w, h, s };
+  }
+  best.s = Math.max(24, Math.min(best.s, 130));
+  return best;
+}
+function cellAt(i, w, h) {
+  if (i < w - 1) return [0, i];
+  if (i < w + h - 2) return [i - (w - 1), w - 1];
+  if (i < 2 * w + h - 3) return [h - 1, w - 1 - (i - (w + h - 2))];
+  return [h - 1 - (i - (2 * w + h - 3)), 0];
+}
+function draw() {
+  const el = $('#ring');
+  const narrow = innerWidth < 900;
+  const box = el.getBoundingClientRect();
+  const W = narrow ? document.documentElement.clientWidth - 24 : box.width;
+  const g = narrow ? 3 : 5;
+  const { w, h, s } = fit(W, narrow ? W : box.height, g);
+  let cells = '';
+  for (let sq = 0; sq < N; sq++) {
+    const [r, c] = cellAt(sq, w, h);
+    const o = owner(sq);
+    const here = S.nobles.map((nb, i) => (nb.at === sq ? `<button class="noble" style="${hue(nb.kind)}" data-noble="${i}" title="${nb.kind}">${icon(nb.kind)}</button>` : '')).join('');
+    cells += `<div class="sq ${REST.has(sq) ? 'rest' : ''} ${o >= 0 ? 'arena' : ''}" data-sq="${sq}" style="grid-row:${r + 1};grid-column:${c + 1};${o >= 0 ? `--pc:var(--p${o})` : ''}"><span class="num">${sq}</span>${here ? `<span class="nobles">${here}</span>` : ''}</div>`;
+  }
+  const stage = `<div class="stage" style="--pc:var(--p0)">${finished() && !MODES[mode].confirm ? doneHtml() : MODES[mode].stage()}</div>`;
+  el.innerHTML = `<div class="ring" style="--s:${s}px;gap:${g}px;grid-template-columns:repeat(${w},${s}px);grid-template-rows:repeat(${h},${s}px)">${cells}${narrow ? '' : `<div class="stage-wrap" style="grid-row:2/${h};grid-column:2/${w}">${stage}</div>`}</div>${narrow ? `<div class="stage-out" style="--s:60px">${stage}</div>` : ''}`;
+  if (finished() && !MODES[mode].confirm) return;
+  MODES[mode].wire();
+}
+function doneHtml() {
+  const mine = S.nobles.filter((nb) => owner(nb.at) === 0);
+  return `<div class="done"><div class="st-row">${mine.map((nb) => tile(nb.kind)).join('')}${icon('spectators')}+${mine.reduce((t, nb) => t + WORTH[nb.kind], 0)}${S.medals ? `<span>${icon('medal')} +${S.medals}</span>` : ''}</div></div>`;
+}
+const clearTargets = () => {
+  $$('.landing').forEach((e) => e.remove());
+  $$('.sq.target, .sq.hot').forEach((e) => e.classList.remove('target', 'hot'));
+};
+// Marks where `list` can land. `label(m)` draws what is on the square.
+function showTargets(list, label, click = true) {
+  clearTargets();
+  for (const m of list) {
+    const sq = $(`[data-sq="${m.to}"]`);
+    sq.classList.add('target');
+    const b = document.createElement(click ? 'button' : 'span');
+    b.className = 'landing';
+    b.innerHTML = label(m);
+    if (click) {
+      b.title = `${S.nobles[m.noble].kind} to ${m.to}`;
+      b.onclick = () => play(m);
+      b.onmouseenter = () => m.dice.forEach((i) => $(`[data-die="${i}"]`)?.classList.add('lift'));
+      b.onmouseleave = () => m.dice.forEach((i) => $(`[data-die="${i}"]`)?.classList.remove('lift'));
+    }
+    sq.append(b);
+  }
+}
+const viaDice = (m) => m.parts.map(mini).join('');
+function pickNoble(i) {
+  S.sel = S.sel === i ? null : i;
+  $('.ring').classList.toggle('picking', S.sel !== null);
+  $$('[data-noble]').forEach((e) => {
+    e.classList.toggle('sel', +e.dataset.noble === S.sel);
+    e.classList.toggle('can', S.sel === null && !S.moved.includes(+e.dataset.noble));
+  });
+  if (S.sel === null) clearTargets(); else showTargets(moves(S.sel), viaDice);
+}
+const freeNobles = () => $$('[data-noble]').filter((e) => !S.moved.includes(+e.dataset.noble));
+const bigDie = (i, cls = '', tag = 'span') => {
+  const t = roman(S.dice[i]);
+  return `<${tag} class="bigdie ${S.used[i] ? 'used' : ''} ${cls}" data-die="${i}"><span class="roman ${t.length > 3 ? 'long' : ''}">${t}</span></${tag}>`;
+};
+
+// Press and move to drag; a press without movement is a tap.
+function draggable(el, { html, start, over, drop, tap }) {
+  el.classList.add('drag');
+  let dragged = false;
+  el.onclick = () => { if (!dragged) tap?.(); dragged = false; };
+  el.onpointerdown = (e) => {
+    if (e.button) return;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let g = null;
+    dragged = false;
+    try { el.releasePointerCapture(e.pointerId); } catch { /* not captured */ }
+    const under = (ev) => document.elementFromPoint(ev.clientX, ev.clientY);
+    const move = (ev) => {
+      if (!g) {
+        if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+        dragged = true;
+        g = document.createElement('div');
+        g.className = 'carry';
+        g.innerHTML = html();
+        document.body.append(g);
+        start?.();
+      }
+      g.style.left = `${ev.clientX}px`;
+      g.style.top = `${ev.clientY}px`;
+      over?.(under(ev));
+    };
+    const end = (ev) => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      if (!g) return;
+      g.remove();
+      drop(ev.type === 'pointerup' ? under(ev) : null);
+      setTimeout(() => { dragged = false; });
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+  };
+}
+
+// ---------- the five ways ----------
+const MODES = {
+  a: {
+    name: 'Noble first',
+    about: 'Tap a noble and every square it can reach lights up, marked with the dice that get it there. Tap a square and those dice are spent. You never choose a die.',
+    stage: () => `<div class="dicepair">${S.dice.map((_, i) => bigDie(i)).join('')}</div>`,
+    wire() {
+      freeNobles().forEach((e) => { e.classList.add('can'); e.onclick = () => pickNoble(+e.dataset.noble); });
+    },
+  },
+  b: {
+    name: 'Dice onto nobles',
+    about: 'Drag a die onto a noble and it moves. Drop one die on the other to join them for a single noble; tap the pair to split it. Tapping a die, then a noble, works too.',
+    stage() {
+      const joined = S.plan === 'both' && !S.used.some(Boolean);
+      return joined ? `<button class="stack" id="stack" style="border:0;background:none;padding:0">${bigDie(0)}${bigDie(1)}</button>`
+        : `<div class="dicepair" style="gap:34px">${S.dice.map((_, i) => bigDie(i, S.die === i ? 'on' : '', 'button')).join('')}</div>`;
+    },
+    wire() {
+      const joined = $('#stack');
+      const reach = (n, key) => moves(n).concat(key === 'both' ? [] : exact(n, key)).filter((m) => (key === 'both' ? m.dice.length === 2 : m.dice[0] === key && m.dice.length === 1))
+        .filter((m, i, l) => l.findIndex((o) => o.to === m.to) === i);
+      const exact = (n, die) => vals(S.dice[die]).map((d) => ({ noble: n, to: (S.nobles[n].at + d) % N, dist: d, dice: [die] }));
+      const both = (n) => vals(S.dice[0]).flatMap((a) => vals(S.dice[1]).map((b) => ({ noble: n, to: (S.nobles[n].at + a + b) % N, dist: a + b, dice: [0, 1] })))
+        .filter((m, i, l) => l.findIndex((o) => o.to === m.to) === i);
+      const of = (n, key) => (key === 'both' ? both(n) : reach(n, key));
+      const put = (n, key) => {
+        const list = of(n, key);
+        if (list.length === 1) return play(list[0]);
+        $$('.can').forEach((e) => e.classList.remove('can'));
+        $('.ring').classList.add('picking');
+        $$('[data-noble]').forEach((e) => e.classList.toggle('sel', +e.dataset.noble === n));
+        showTargets(list, (m) => mini(m.dist));
+      };
+      const glow = (yes) => freeNobles().forEach((e) => e.classList.toggle('can', yes));
+      const nobleAt = (t) => { const e = t?.closest?.('[data-noble]') || t?.closest?.('.sq')?.querySelector('[data-noble]'); return e && !S.moved.includes(+e.dataset.noble) ? e : null; };
+      const wireDie = (el, key) => draggable(el, {
+        html: () => (key === 'both' ? `<span class="stack">${bigDie(0)}${bigDie(1)}</span>` : bigDie(key)),
+        start() { el.classList.add('dim'); glow(true); },
+        over(t) {
+          $$('.over').forEach((e) => e.classList.remove('over'));
+          clearTargets();
+          const n = nobleAt(t);
+          if (n) { n.classList.add('over'); showTargets(of(+n.dataset.noble, key), (m) => mini(m.dist), false); return; }
+          const d = t?.closest?.('[data-die]');
+          if (key !== 'both' && d && +d.dataset.die !== key && !S.used[+d.dataset.die]) d.classList.add('over');
+        },
+        drop(t) {
+          const n = nobleAt(t);
+          const d = t?.closest?.('[data-die]');
+          $$('.over').forEach((e) => e.classList.remove('over'));
+          clearTargets();
+          el.classList.remove('dim');
+          glow(false);
+          if (n) put(+n.dataset.noble, key);
+          else if (key !== 'both' && d && +d.dataset.die !== key && !S.used[+d.dataset.die]) { S.plan = 'both'; S.die = null; draw(); }
+        },
+        tap() {
+          if (key === 'both') { S.plan = null; S.die = null; } else S.die = S.die === key ? null : key;
+          draw();
+        },
+      });
+      if (joined) wireDie(joined, 'both');
+      else $$('.stage [data-die]').forEach((e) => { if (!S.used[+e.dataset.die]) wireDie(e, +e.dataset.die); });
+      const held = joined ? 'both' : S.die;
+      if (held !== null) {
+        glow(true);
+        freeNobles().forEach((e) => { e.onclick = () => put(+e.dataset.noble, held); });
+      }
+    },
+  },
+  c: {
+    name: 'One or two nobles',
+    about: 'First the real decision: both dice on one noble, or one die each on two. Then the exact distance, so each noble has just one place to go, shown faded on the board.',
+    stage() {
+      if (S.dice.length === 2 && !S.plan) {
+        return `<div class="plans"><button class="plan" data-plan="one"><span class="pic"><span class="pair">${mini(S.dice[0])}${mini(S.dice[1])}<span class="pawn">${icon('Senator')}</span></span></span>One noble</button>
+          <button class="plan" data-plan="two"><span class="pic">${S.dice.map((d) => `<span class="pair">${mini(d)}<span class="pawn">${icon('Senator')}</span></span>`).join('')}</span>Two nobles</button></div>`;
+      }
+      const opts = this.options();
+      if (!opts.some((o) => o.key === S.dist)) S.dist = opts[0].key;
+      let last = null;
+      const buttons = opts.map((o) => {
+        const sep = last !== null && last !== o.dice[0] ? '<span class="sep"></span>' : '';
+        last = o.dice[0];
+        return `${sep}<button class="bigdie ${o.key === S.dist ? 'on' : ''}" data-dist="${o.key}"><span class="roman">${ROMAN[o.dist]}</span></button>`;
+      }).join('');
+      return `<div class="steps">${buttons}</div>${S.dice.length === 2 && !S.moved.length ? '<button class="btn small ghost" id="back">Back</button>' : ''}`;
+    },
+    options() {
+      const out = [];
+      const add = (dist, dice) => { const key = `${dice}:${dist}`; if (!out.some((o) => o.key === key)) out.push({ key, dist, dice }); };
+      if (S.plan === 'one') {
+        vals(S.dice[0]).forEach((a) => vals(S.dice[1]).forEach((b) => add(a + b, [0, 1])));
+        out.sort((a, b) => a.dist - b.dist);
+      } else S.dice.forEach((f, i) => { if (!S.used[i]) vals(f).forEach((d) => add(d, [i])); });
+      return out;
+    },
+    wire() {
+      $$('[data-plan]').forEach((b) => { b.onclick = () => { S.plan = b.dataset.plan; draw(); }; });
+      const back = $('#back');
+      if (back) back.onclick = () => { S.plan = S.dist = null; draw(); };
+      $$('[data-dist]').forEach((b) => { b.onclick = () => { S.dist = b.dataset.dist; draw(); }; });
+      if (S.dice.length === 2 && !S.plan) return;
+      const o = this.options().find((x) => x.key === S.dist);
+      const list = S.nobles.map((nb, noble) => ({ noble, to: (nb.at + o.dist) % N, dist: o.dist, dice: o.dice })).filter((m) => !S.moved.includes(m.noble));
+      showTargets(list, (m) => tile(S.nobles[m.noble].kind, 'ghosted'));
+      $$('.landing .noble').forEach((e) => { e.style.cssText += ';width:58%;opacity:.5'; });
+      freeNobles().forEach((e) => {
+        const m = list.find((x) => x.noble === +e.dataset.noble);
+        e.classList.add('can');
+        e.onclick = () => play(m);
+        const hot = (v) => () => { $(`[data-sq="${m.to}"]`).classList.toggle('hot', v); };
+        e.onmouseenter = hot(true);
+        e.onmouseleave = hot(false);
+      });
+    },
+  },
+  d: {
+    name: 'Table of moves',
+    about: 'Every noble against every distance, with what each move changes for you: spectators gained or lost in your arena, and medals for resting places. Point at a cell to see it on the board; tap to play it.',
+    cols() {
+      const cols = [];
+      S.dice.forEach((f, i) => {
+        if (!S.used[i]) vals(f).forEach((d, k) => { if (!cols.some((c) => c.dist === d)) cols.push({ dist: d, dice: [i], first: k === 0 }); });
+      });
+      if (S.dice.length === 2 && !S.used.some(Boolean)) {
+        const sums = [...new Set(vals(S.dice[0]).flatMap((a) => vals(S.dice[1]).map((b) => a + b)))].sort((a, b) => a - b);
+        sums.forEach((d, k) => cols.push({ dist: d, dice: [0, 1], first: k === 0 }));
+      }
+      return cols;
+    },
+    stage() {
+      const cols = this.cols();
+      const gap = (c, i) => (i && c.first ? 'gap' : '');
+      const head = cols.map((c, i) => `<th class="${gap(c, i)}">${c.dice.length === 2 ? `<span class="minidie">${ROMAN[c.dist]}</span>` : mini(c.dist)}</th>`).join('');
+      const rows = S.nobles.map((nb, n) => {
+        const gone = S.moved.includes(n);
+        return `<tr class="${gone ? 'gone' : ''}"><td>${tile(nb.kind)}</td>${cols.map((c, i) => {
+          const to = (nb.at + c.dist) % N;
+          const diff = ((owner(to) === 0) - (owner(nb.at) === 0)) * WORTH[nb.kind];
+          return `<td class="${gap(c, i)}"><button class="cell ${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}" ${gone ? 'disabled' : ''} data-n="${n}" data-c="${i}">${diff ? `${diff > 0 ? '+' : '−'}${Math.abs(diff)}` : REST.has(to) ? '' : '·'}${REST.has(to) ? icon('medal') : ''}</button></td>`;
+        }).join('')}</tr>`;
+      }).join('');
+      return `<table class="grid"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table>`;
+    },
+    wire() {
+      const cols = this.cols();
+      $$('.cell:not(:disabled)').forEach((b) => {
+        const n = +b.dataset.n;
+        const c = cols[+b.dataset.c];
+        const m = { noble: n, to: (S.nobles[n].at + c.dist) % N, dist: c.dist, dice: c.dice };
+        const show = () => {
+          showTargets([m], () => tile(S.nobles[n].kind), false);
+          $$('.landing .noble').forEach((e) => { e.style.width = '58%'; });
+          $$('[data-noble]').forEach((e) => e.classList.toggle('sel', +e.dataset.noble === n));
+        };
+        const hide = () => { clearTargets(); $$('.noble.sel').forEach((e) => e.classList.remove('sel')); };
+        b.onmouseenter = b.onfocus = show;
+        b.onmouseleave = b.onblur = hide;
+        b.onclick = () => play(m);
+      });
+    },
+  },
+  e: {
+    name: 'Slide and confirm',
+    confirm: true,
+    about: 'Pick a noble up and set it down, like at the table: it only lands where the dice allow, and the dice it used go under it. Tap a moved noble to put it back. Nothing counts until Done.',
+    stage() {
+      const on = (i) => S.trail.find((t) => t.dice.includes(i));
+      return `<div class="dicepair" style="gap:26px">${S.dice.map((_, i) => {
+        const t = on(i);
+        return `<div class="slot">${bigDie(i)}<span class="seat ${t ? 'full' : ''}">${t ? tile(S.nobles[t.noble].kind) : ''}</span></div>`;
+      }).join('')}</div><div class="foot"><button class="btn ghost big" id="undo" ${S.trail.length ? '' : 'style="visibility:hidden"'}>Undo</button><button class="btn primary big" id="done" ${finished() ? '' : 'disabled style="opacity:.35"'}>Done</button></div>`;
+    },
+    wire() {
+      $('#undo').onclick = () => takeBack(S.trail[S.trail.length - 1].noble);
+      $('#done').onclick = () => { $('.stage').innerHTML = doneHtml(); $$('[data-noble]').forEach((e) => { e.onclick = e.onpointerdown = null; }); };
+      $$('[data-noble]').forEach((e) => {
+        const n = +e.dataset.noble;
+        if (S.moved.includes(n)) {
+          e.classList.add('sel');
+          e.onclick = () => takeBack(n);
+          return;
+        }
+        const list = moves(n);
+        if (!list.length) return;
+        e.classList.add('can');
+        const at = (t) => list.find((m) => m.to === +(t?.closest?.('.sq')?.dataset.sq ?? -1));
+        draggable(e, {
+          html: () => tile(S.nobles[n].kind),
+          start() { if (S.sel !== n) pickNoble(n); e.style.opacity = '.25'; },
+          over(t) { $$('.sq.hot').forEach((x) => x.classList.remove('hot')); const m = at(t); if (m) $(`[data-sq="${m.to}"]`).classList.add('hot'); },
+          drop(t) { const m = at(t); e.style.opacity = ''; if (m) play(m); else pickNoble(n); },
+          tap: () => pickNoble(n),
+        });
+      });
+    },
+  },
+};
+
+function show(m) {
+  mode = m;
+  $('#tabs').innerHTML = Object.entries(MODES).map(([k, v]) => `<button role="tab" aria-selected="${k === m}" data-mode="${k}">${k.toUpperCase()} · ${v.name}</button>`).join('');
+  $$('[data-mode]').forEach((b) => { b.onclick = () => { history.replaceState(null, '', `#${b.dataset.mode}`); deal(S.dice); show(b.dataset.mode); }; });
+  $('#about').textContent = MODES[m].about;
+  $('#count').textContent = two ? 'Try one die' : 'Try two dice';
+  draw();
+}
+$('#again').onclick = () => { rollDice(); draw(); };
+$('#count').onclick = () => { two = !two; deal(two ? [5, [1, 2, 3]] : [4]); show(mode); };
+addEventListener('resize', draw);
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (MODES[h] && h !== mode) { deal(S.dice); show(h); } });
+deal([5, [1, 2, 3]]);
+show(MODES[location.hash.slice(1)] ? location.hash.slice(1) : 'a');
+}
+</script>
+</body>
+</html>
