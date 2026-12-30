@@ -59,55 +59,54 @@
   color: var(--ink);
   font-size: 14px;
 }
-/* The same table by lamplight: warm browns, lit gold. Tokens and dice keep
-   their light faces, a little dimmed, so each is still known by its color. */
+/* Graphite: neutral grays in three steps (table, panel, raised), so only the
+   players and tokens carry color. Shapes that differ are at the end. */
 :root[data-theme=dark] {
-  --table: #15120e;
-  --bg: #211c16;
-  --soft: #2d271f;
-  --line: #3a3228;
-  --line-strong: #574b3a;
-  --ink: #f0e7d6;
-  --muted: #aa9d88;
-  --gold: #d9a63a;
-  --gold-soft: #453614;
-  --good: #83d09a;
-  --good-bg: #1f3a28;
-  --card: #2a241c;
-  --mix: #211c16;
-  --on-ink: #1b1712;
-  --ink-hover: #fffaf0;
-  --ink-2: #bdb09a;
-  --ink-2b: #c6baa5;
-  --log-ink: #d8cdb9;
-  --done: #92866f;
-  --faint: #a09279;
-  --faint-2: #a39478;
-  --coin: #dcb04a;
-  --price-ink: #f2cf7c;
-  --price-line: #7a6227;
-  --plate: #54431f;
-  --step: #342d23;
-  --step-ink: #ab9d85;
-  --short: #44261f;
-  --short-ink: #f0a596;
-  --bag: #4d412e;
-  --bag-ink: #ead9b8;
-  --star: #4a3b16;
-  --target: #3a301b;
-  --new: #483a17;
-  --die: #e9dfcc;
-  --die-line: #b5a78c;
-  --die-edge: #8c7f67;
-  --yes: #6cc795;
-  --bad: #f08c7e;
-  --too-small: #f08c7e;
-  --banner: rgba(240, 231, 214, .95);
+  --table: #101112;
+  --bg: #1b1c1e;
+  --soft: #27292c;
+  --line: #2e3033;
+  --line-strong: #45484d;
+  --ink: #f3f4f5;
+  --muted: #a0a4ab;
+  --gold: #f3f4f5;
+  --gold-soft: #33363a;
+  --card: #27292c;
+  --mix: #1b1c1e;
+  --on-ink: #101112;
+  --ink-hover: #fff;
+  --ink-2: #c3c6cb;
+  --ink-2b: #c3c6cb;
+  --log-ink: #d5d7da;
+  --done: #74787f;
+  --faint: #8d9198;
+  --faint-2: #a0a4ab;
+  --coin: #f2c55c;
+  --price-ink: #f7d78c;
+  --price-line: transparent;
+  --plate: #3c3f44;
+  --step: #2b2d30;
+  --step-ink: #a0a4ab;
+  --bag: #3c3f44;
+  --bag-ink: #f3f4f5;
+  --star: #4a4123;
+  --target: #33363a;
+  --new: #3a3726;
+  --die: #f3f4f5;
+  --die-ink: #101112;
+  --too-small: #ff8a80;
+  --bad: #ff9088;
+  --yes: #7fdba6;
+  --good: #8fe6b4;
+  --good-bg: #1d3a2b;
+  --short: #3d2626;
+  --short-ink: #ffb0a8;
+  --die-line: #a0a4ab;
+  --die-edge: #74787f;
+  --banner: rgba(243, 244, 245, .95);
   --scrim: rgba(0, 0, 0, .6);
   color-scheme: dark;
 }
-[data-theme=dark] .minidie { color: var(--die-ink); }
-[data-theme=dark] :is(.tok, .noble) { filter: brightness(.88); }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body { background: var(--table); }
@@ -146,7 +145,7 @@ kbd {
   width: var(--tok); height: var(--tok); border-radius: 7px; background: var(--c, #eee);
   border: 1px solid rgba(0, 0, 0, .07); flex: none;
 }
-.tok .ic { width: 64%; height: 64%; }
+.tok .ic { width: 64%; height: 64%; color: var(--f, #555); }
 .tok.sm { --tok: 20px; border-radius: 5px; }
 .tok.xs { --tok: 16px; border-radius: 4px; }
 .tok.white { border-color: #c9ced6; }
@@ -232,7 +231,7 @@ kbd {
 .nobles { position: relative; z-index: 1; display: flex; gap: 2px; flex-wrap: wrap; justify-content: center; width: 100%; }
 .noble {
   width: 46%; aspect-ratio: 1; border-radius: 9px; display: flex; align-items: center; justify-content: center;
-  background: var(--nc); border: 1px solid rgba(0,0,0,.08); flex: none;
+  background: var(--c); color: var(--f); border: 1px solid rgba(0,0,0,.08); flex: none;
 }
 .nobles .noble + .noble { width: 40%; }
 .noble .ic { width: 72%; height: 72%; }
@@ -485,8 +484,8 @@ button.plist-row:hover { background: var(--soft); box-shadow: inset 0 0 0 1.5px 
   font-family: "Josefin Sans", ui-sans-serif, system-ui, sans-serif; font-size: 17px; line-height: 1.4; color: var(--ink);
 }
 [data-theme=dark] .menu {
-  --bg: #2b1626; --line: #4d3044; --line-strong: #7d5a6c; --ink: #f9e8da; --muted: #c9a9ac; --tabs: #1d0d1a; --card: #1d0d1a; --focus: #8fb4ff;
-  background-image: linear-gradient(rgba(18, 7, 24, .55), rgba(18, 7, 24, .55)), url("arena.svg");
+  --bg: #1b1c1e; --line: #2e3033; --line-strong: #45484d; --ink: #f3f4f5; --muted: #a0a4ab; --tabs: #101112; --card: #101112; --focus: #8fb4ff;
+  background-color: #0c0d0e; background-image: url("arena-dark.svg");
 }
 .menu .themepick { position: absolute; top: 14px; right: 16px; color: #fff; }
 .menu .themepick .input { min-height: 34px; padding: 6px 8px 3px; font-size: 15px; }
@@ -724,3 +723,32 @@ span.bigdie { cursor: default; }
   .supply { position: static; }
   .sup-panel { left: 0; right: auto; }
 }
+
+/* ---------- dark: flat surfaces instead of outlines, tinted tokens ---------- */
+[data-theme=dark] :is(.tok, .noble) { background: color-mix(in srgb, var(--d) 24%, #1b1c1e); }
+[data-theme=dark] :is(.tok, .noble) .ic { color: var(--d); }
+[data-theme=dark] :is(.tok:not(.joker), .noble) { border-color: transparent; }
+[data-theme=dark] .minidie { color: var(--die-ink); }
+[data-theme=dark] .pno { color: var(--ink); font-family: inherit; }
+[data-theme=dark] .sq { border-radius: 8px; }
+[data-theme=dark] .sq:not(.target) { border-color: transparent; }
+[data-theme=dark] .sq.arena { background: color-mix(in srgb, var(--pc) 36%, var(--mix)); box-shadow: inset 0 -4px 0 var(--pc); }
+[data-theme=dark] .sq.arena .num { color: #fff; }
+[data-theme=dark] .sq.rest::after { width: 72%; border: 2px solid #45484d; }
+[data-theme=dark] .stage { border-color: transparent; border-radius: 14px; box-shadow: none; }
+[data-theme=dark] .tside { border-color: transparent; background: var(--card); }
+[data-theme=dark] .tdeal:not(.rejected) .tgive { border-color: transparent; }
+[data-theme=dark] .tgive { background: var(--bg); }
+[data-theme=dark] .who-chip { border-radius: 7px; }
+[data-theme=dark] .seat { border-color: transparent; border-top-color: var(--pc); border-radius: 12px; }
+[data-theme=dark] .seat.opp[data-h]:hover { background: var(--soft); }
+[data-theme=dark] :is(.iconbtn, .bar .btn):not(:hover, .open) { border-color: transparent; }
+[data-theme=dark] .bar .btn { background: var(--bg); }
+[data-theme=dark] .menu .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+[data-theme=dark] .menu .btn.primary:hover { background: #fff; }
+[data-theme=dark] .menu .btn.dark { background: var(--bg); border-color: var(--line-strong); }
+[data-theme=dark] .menu .btn.dark:hover { border-color: #fff; }
+[data-theme=dark] .menu :is(.note, .credits) { background: var(--bg); color: #d5d7da; }
+[data-theme=dark] .tok.miss { opacity: .5; }
+[data-theme=dark] .gmove:not(:hover) .noble { opacity: .7; }
+[data-theme=dark] .sq.target .num { color: var(--ink-2); }

@@ -23,6 +23,7 @@ const STYLE_CSS: &str = include_str!("../static/style.css");
 const FAVICON_ICO: &[u8] = include_bytes!("../static/favicon.ico");
 const FAVICON_SVG: &str = include_str!("../static/favicon.svg");
 const ARENA_SVG: &str = include_str!("../static/arena.svg");
+const ARENA_DARK_SVG: &str = include_str!("../static/arena-dark.svg");
 const MENU_FONT: &[u8] = include_bytes!("../static/josefin-sans.woff2");
 const TOUCH_ICON: &[u8] = include_bytes!("../static/apple-touch-icon.png");
 
@@ -147,6 +148,10 @@ async fn main() {
         .route(
             "/arena.svg",
             get(|| async { asset("image/svg+xml", ARENA_SVG) }),
+        )
+        .route(
+            "/arena-dark.svg",
+            get(|| async { asset("image/svg+xml", ARENA_DARK_SVG) }),
         )
         .route(
             "/josefin-sans.woff2",
