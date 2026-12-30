@@ -956,14 +956,45 @@ function expansionSquare(arena, side) {
   return side === 'Left' ? (arena.start - 1 + N) % N : (arena.start + arena.len) % N;
 }
 
-// The dice choice in force: the selected die, else the first one with moves.
+const diceLeft = () => { const t = phaseBody(view.phase); return (t.used || []).flatMap((u, i) => (u ? [] : [i])); };
+// The dice that are on: one, 'both' or null. The last die has to be used, so
+// it's on by itself; before that nothing is until it's tapped.
 function activeDie() {
-  const moves = legalOf('MoveNoble');
-  const both = legalOf('MoveNobleCombined').length > 0;
-  const dice = [...new Set(moves.map((l) => body(l.action).die))];
-  if (ui.die === 'both' && both) return 'both';
-  if (ui.die !== null && dice.includes(ui.die)) return ui.die;
-  return dice.length ? dice[0] : both ? 'both' : null;
+  const left = diceLeft();
+  if (left.length < 2) return left.length ? left[0] : null;
+  return ui.die;
+}
+function toggleDie(i) {
+  const left = diceLeft();
+  if (left.length < 2) return;
+  if (ui.die === null) ui.die = i;
+  else if (ui.die === 'both') ui.die = left.find((j) => j !== i);
+  else ui.die = ui.die === i ? null : 'both';
+  ui.noble = null;
+  drawRing();
+}
+// Spectators the nobles in your arena add to an event.
+const nobleSpectators = (nobles) => nobles.reduce((sum, nb) => sum + (arenaOwner(nb.position) === me() ? rules().noble_spectators[nb.kind] : 0), 0);
+// What a noble move changes for you: spectators in your arena, and a medal
+// when a die lands it on a resting place.
+function moveGain(noble, to) {
+  const moved = view.nobles.map((nb, i) => (i === noble ? { ...nb, position: to } : nb));
+  return {
+    spectators: nobleSpectators(moved) - nobleSpectators(view.nobles),
+    medal: !ui.medal && view.supply.medals > 0 && rules().noble_positions.some(([sq]) => sq === to),
+  };
+}
+function gainTag({ spectators: s, medal }) {
+  if (!s && !medal) return '';
+  return `<span class="gain ${s < 0 ? 'down' : s ? '' : 'medal'}">${s ? `${s > 0 ? '+' : '−'}${Math.abs(s)}` : ''}${medal ? icon('medal') : ''}</span>`;
+}
+// Pointing at a move shows on the program cards what they'd score after it.
+function previewGain(el) {
+  const by = el ? Number(el.dataset.gain) : 0;
+  document.querySelectorAll('.pscore[data-score]').forEach((p) => {
+    p.classList.toggle('next', by !== 0);
+    p.lastElementChild.textContent = Number(p.dataset.score) + by;
+  });
 }
 // Where nobles can go now: {square: [{noble, label, action}]}, plus the nobles that can move.
 function boardMoves() {
@@ -985,9 +1016,12 @@ function boardMoves() {
     return { targets, movable };
   }
   const die = activeDie();
+  const face = (i) => String(phaseBody(view.phase).dice[i]);
   for (const l of legalOf('MoveNoble', 'MoveNobleCombined')) {
     const b = body(l.action);
-    const match = die === 'both' ? kind(l.action) === 'MoveNobleCombined' : kind(l.action) === 'MoveNoble' && b.die === die;
+    if (die === null) break;
+    // Two equal dice have the same moves, listed for the first of them only.
+    const match = die === 'both' ? kind(l.action) === 'MoveNobleCombined' : kind(l.action) === 'MoveNoble' && face(b.die) === face(die);
     if (match) add(b.noble, (view.nobles[b.noble].position + b.distance) % N, `+${b.distance}`, l.action);
   }
   return { targets, movable };
@@ -1019,7 +1053,8 @@ function ringHtml(W, H, stage) {
     }).join('');
     const ghosts = (tg || []).map((t) => {
       const nb = view.nobles[t.noble];
-      return `<button class="gmove" title="Move ${nb.kind} ${t.label} to ${sq}" data-h="${on(() => act(t.action))}"><span class="noble" style="${tileColors(NOBLES[nb.kind])}">${icon(nb.kind)}</span>${tg.length > 1 || ui.noble === null ? '' : `<span class="d">${t.label}</span>`}</button>`;
+      const gain = moveGain(t.noble, sq);
+      return `<button class="gmove" data-gain="${gain.spectators}" title="Move ${nb.kind} ${t.label} to ${sq}" data-h="${on(() => act(t.action))}"><span class="noble" style="${tileColors(NOBLES[nb.kind])}">${icon(nb.kind)}</span>${tg.length > 1 || ui.noble === null ? '' : `<span class="d">${t.label}</span>`}${gainTag(gain)}</button>`;
     }).join('');
     const growBtn = grow[sq] ? `<button class="grow" style="--pc:${pColor(me())}" title="${esc(grow[sq].text)}" data-h="${on(() => act(grow[sq].action))}">+</button>` : '';
     cells += `<div class="${cls}" data-sq="${sq}" style="grid-row:${r + 1};grid-column:${c + 1};${owner !== null ? `--pc:${pColor(owner)}` : ''}" title="${title}"><span class="num">${sq}</span>${nobles ? `<span class="nobles">${nobles}</span>` : ''}${ghosts ? `<span class="ghosts">${ghosts}</span>` : ''}${growBtn}</div>`;
@@ -1292,7 +1327,8 @@ function tradeBuilder() {
     <button class="btn primary big" ${empty ? 'disabled' : `data-h="${on(() => act(tr.counter ? { CounterTrade: { terms } } : { ProposeTrade: { to: them, terms } }))}"`}>${tr.counter ? 'Send counter-offer' : `Send offer to <span class="nm">${name}</span>`}</button>`)}`;
 }
 
-// Producing: dice (Roman numerals) pick which moves the board shows; program
+// Producing: dice (Roman numerals) turn on and off, and those that are on pick
+// which moves the board shows: both on moves one noble by their total. Program
 // cards produce once the dice are used.
 function producingStage(take) {
   const ph = phaseBody(view.phase);
@@ -1303,16 +1339,14 @@ function producingStage(take) {
   const produce = take('ProduceEvent', 'ProduceFinalEvent');
   const skip = take('SkipEvent');
   const die = activeDie();
-  const usable = new Set(legalOf('MoveNoble').map((l) => body(l.action).die));
-  const both = legalOf('MoveNobleCombined').length > 0;
   const dieBtn = (face, i) => {
     const used = ph.used[i];
-    const ok = usable.has(i);
     const txt = roman(face);
-    return `<button class="bigdie ${used ? 'used' : ''} ${!ui.medal && (die === i || die === 'both') && !used ? 'on' : ''}" ${ok ? `data-h="${on(() => { ui.die = i; ui.medal = false; ui.noble = null; drawRing(); })}"` : 'disabled'} title="${used ? 'Used' : `Move ${Array.isArray(face) ? face.join(', ') : face}`}"><span class="roman ${txt.length > 3 ? 'long' : ''}">${txt}</span></button>`;
+    const lit = !used && (die === i || die === 'both');
+    return `<button class="bigdie ${used ? 'used' : ''} ${lit ? 'on' : ''}" aria-pressed="${lit}" ${used ? 'disabled' : `data-h="${on(() => toggleDie(i))}"`} title="${used ? 'Used' : `Move ${Array.isArray(face) ? face.join(', ') : face}`}"><span class="roman ${txt.length > 3 ? 'long' : ''}">${txt}</span></button>`;
   };
   // Once every die is used they only take room from the programs.
-  const dice = ph.rolled && !ph.used.every(Boolean) ? `<div class="dicepair">${ph.dice.map((f, i) => (i ? `${ph.dice.length === 2 ? `<button class="link ${die === 'both' && !ui.medal ? 'on' : ''}" ${both ? `data-h="${on(() => { ui.die = 'both'; ui.medal = false; ui.noble = null; drawRing(); })}"` : 'disabled'} title="Both dice on one noble">+</button>` : ''}` : '') + dieBtn(f, i)).join('')}</div>` : '';
+  const dice = ph.rolled && !ph.used.every(Boolean) ? `<div class="dicepair toggles ${die === null ? 'none' : ''}">${ph.dice.map(dieBtn).join('')}</div>` : '';
   // Before the roll the dice are blank, and medals can still move nobles.
   const { loge_count, base_count } = rules().dice;
   const roll = rollNow.length ? `<button class="rollbtn" data-h="${on(() => act('RollDice'))}">
@@ -1329,9 +1363,11 @@ function producingStage(take) {
     const options = produce.filter((l) => body(l.action).program === pr.id);
     const l = options.find((x) => body(x.action).medals === spend) || options[0];
     const missing = missingFor(ev, view.players[mine].assets);
+    // Before the event can be produced: what it would score as things stand.
+    const score = l ? spectatorsIn(l.text) : ph.rolled || ui.medal ? view.event_scores[pr.id] : undefined;
     const inner = `<span class="pt"><span class="pno sm">${ev.id}</span>${arenaIcon(ev)}<b>${esc(ev.name)}</b></span>
       ${falloff(ev, missing <= ev.penalty_scores.length ? missing : null)}${needRow(ev, view.players[mine].assets, 'sm')}
-      ${l ? `<span class="pscore">${icon('spectators')}${spectatorsIn(l.text)}</span>` : ''}`;
+      ${score === undefined ? '' : `<span class="pscore" data-score="${score}">${icon('spectators')}<span>${score}</span></span>`}`;
     return l ? `<button class="pcard" title="${esc(named(l.text))}" data-h="${on(() => act(l.action))}">${inner}</button>` : `<div class="pcard off">${inner}</div>`;
   }).join('');
   const medalPick = (lastRound ? !spend : medalValues.length < 2) ? ''
@@ -1928,6 +1964,10 @@ document.addEventListener('click', (e) => {
   const fn = handlers[Number(el.dataset.h)];
   if (fn) fn();
 });
+
+for (const [type, there] of [['mouseover', true], ['focusin', true], ['mouseout', false], ['focusout', false]]) {
+  document.addEventListener(type, (e) => { const el = e.target.closest('.gmove'); if (el) previewGain(there ? el : null); });
+}
 
 document.addEventListener('input', (e) => {
   if (e.target.id === 'seed') { setup.seed = e.target.value; return; }

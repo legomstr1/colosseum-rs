@@ -243,8 +243,19 @@ button.noble:hover { transform: translateY(-1px); }
 .gmove .noble { width: 40%; max-width: 46px; opacity: .38; }
 .gmove + .gmove .noble, .gmove:first-child:not(:last-child) .noble { width: 70%; }
 .gmove:hover .noble { opacity: 1; }
-.sq .nobles ~ .ghosts .gmove { align-items: flex-end; justify-content: flex-end; padding: 4px; }
-.sq .nobles ~ .ghosts .gmove .noble { width: 30%; }
+/* Nobles already on the square stay clickable: moves there line its bottom edge. */
+.sq .nobles ~ .ghosts { inset: auto 3px 3px; justify-content: flex-end; gap: 2px; pointer-events: none; }
+.sq .nobles ~ .ghosts .gmove { flex: none; flex-direction: row-reverse; gap: 1px; pointer-events: auto; }
+.sq .nobles ~ .ghosts .gmove .noble { width: max(12px, calc(var(--s) * .27)); border-radius: 6px; }
+.sq .nobles ~ .ghosts .gmove :is(.gain, .d) { position: static; transform: none; }
+/* What a move changes for you: spectators, a medal. */
+.gain {
+  position: absolute; z-index: 3; left: 50%; bottom: 4px; transform: translateX(-50%); pointer-events: none; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: 999px; font-size: 12px; font-weight: 750; line-height: 1.35;
+  background: var(--good); color: var(--bg);
+}
+.gain.down { background: var(--bad); }
+.gain.medal { background: var(--ink); padding: 3px 6px; }
 .gmove .d { position: absolute; right: 5px; top: 3px; font-size: 10px; font-weight: 750; color: var(--ink); }
 .grow { position: absolute; inset: 6px; border: 2px dashed var(--pc); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--pc); font-size: 28px; font-weight: 300; cursor: pointer; background: transparent; z-index: 2; }
 .grow:hover { background: color-mix(in srgb, var(--pc) 12%, var(--mix)); }
@@ -368,13 +379,21 @@ button.mk:hover { border-color: var(--ink); }
   border: 2px solid var(--die-line); background: var(--die); cursor: pointer; padding: 0; box-shadow: 0 4px 0 var(--die-edge);
   display: inline-flex; align-items: center; justify-content: center;
 }
-.bigdie.on { border-color: var(--ink); box-shadow: 0 4px 0 var(--ink); transform: translateY(-3px); }
+/* On: filled in the player's color and lifted, the same in light and dark. */
+.bigdie.on {
+  background: var(--pc); border-color: var(--pc); transform: translateY(-7px);
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--pc) 60%, #000), 0 0 0 5px color-mix(in srgb, var(--pc) 28%, transparent);
+}
+.bigdie.on .roman { color: #fff; }
+.toggles { gap: 26px; }
+.toggles .bigdie { transition: transform .12s, background .12s; }
+.toggles .bigdie:not(.used):hover { border-color: var(--pc); }
+.toggles.none .bigdie { animation: ask 1.8s ease-in-out infinite; }
+@keyframes ask { 50% { box-shadow: 0 4px 0 var(--die-edge), 0 0 0 6px color-mix(in srgb, var(--pc) 30%, transparent); } }
 .bigdie.used { opacity: .3; cursor: default; box-shadow: none; }
 .bigdie:disabled { cursor: default; }
 .roman { font-family: Georgia, "Times New Roman", serif; font-weight: 700; color: var(--die-ink); font-size: max(26px, calc(var(--s) * .42)); line-height: 1; }
 .roman.long { font-size: max(17px, calc(var(--s) * .27)); }
-.link { width: 30px; height: 30px; border-radius: 999px; border: 1.5px solid var(--line-strong); background: var(--card); cursor: pointer; font-weight: 700; color: var(--muted); }
-.link.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
 .pcards { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
 .pcard {
   width: max(230px, calc(var(--s) * 2.9)); --tok: max(18px, calc(var(--s) * .23)); border-radius: 16px; border: 1.5px solid var(--line-strong);
@@ -383,6 +402,8 @@ button.mk:hover { border-color: var(--ink); }
 button.pcard { cursor: pointer; }
 button.pcard:hover { border-color: var(--ink); box-shadow: 0 4px 0 var(--line-strong); transform: translateY(-2px); }
 .pcard.off { opacity: .55; }
+.pcard.off:has(.pscore) { opacity: .8; }
+.pscore.next { background: var(--good); color: var(--bg); }
 .pcard .pt { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 .pcard .falloff { grid-template-columns: repeat(7, max(24px, calc(var(--s) * .32))); }
 .pcard .falloff span { background: var(--step); color: var(--step-ink); font-weight: 400; }
@@ -741,6 +762,19 @@ span.bigdie { cursor: default; }
 @media (max-width: 1090px) {
   .bar { flex-wrap: wrap; }
 }
+/* Small squares: the noble on top, its gain under it, and no number. */
+@media (max-width: 900px) {
+  .sq.target .num { display: none; }
+  .sq:not(:has(.nobles)) .gmove:has(.gain) { align-items: flex-start; padding-top: 2px; }
+  .gain { font-size: 9px; padding: 0 3px; bottom: 1px; line-height: 1.3; }
+  .gain.medal { padding: 1px 3px; }
+  .gain:not(.medal) .ic { display: none; } /* the ring on the square says it */
+  /* Nobles already there in the top half, moves there in the bottom half. */
+  .sq.target:has(.nobles) { align-items: flex-start; padding-top: 1px; }
+  .sq .nobles ~ .ghosts { inset: 50% 0 0; gap: 0; }
+  .sq .nobles ~ .ghosts .gmove { flex: 1; align-items: flex-end; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) { .toggles.none .bigdie { animation: none; } .toggles .bigdie { transition: none; } }
 @media (max-width: 900px) {
   .bar { position: relative; }
   .supply { position: static; }

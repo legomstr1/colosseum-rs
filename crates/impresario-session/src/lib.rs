@@ -14,7 +14,7 @@ use impresario_engine::agent::Agent;
 use impresario_engine::{Action, DieFace, Game, GameConfig, GameEvent, Phase, PlayerId, ScoreBreakdown};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 pub mod recover;
@@ -322,6 +322,10 @@ pub struct View<'a> {
     /// is secret.
     bag_tokens: impresario_engine::Assets,
     legal: Vec<LegalAction>,
+    /// While a human is producing: what each program they can produce would
+    /// score with the nobles where they are and no medals added (all of them
+    /// in the last round). The page shows it while the dice are still to use.
+    event_scores: BTreeMap<u8, u32>,
     log: &'a [LogEntry],
     game_over: bool,
     ranking: Vec<PlayerId>,
@@ -390,6 +394,17 @@ fn view_with<'a>(id: &'a str, s: &'a Session, replay: Option<ReplayInfo>) -> Vie
         }
         _ => (false, false),
     };
+    let event_scores = match (g.phase(), current) {
+        (Phase::Producing(_), Some(p)) if human_to_act => {
+            let medals = if g.is_last_round() { g.event_medals(p) } else { 0 };
+            g.player(p)
+                .programs
+                .iter()
+                .filter_map(|q| Some((q.id, g.event_preview(p, q.id, medals)?.breakdown.total())))
+                .collect()
+        }
+        _ => BTreeMap::new(),
+    };
     View {
         id,
         seed: g.seed(),
@@ -414,6 +429,7 @@ fn view_with<'a>(id: &'a str, s: &'a Session, replay: Option<ReplayInfo>) -> Vie
         bag_count: g.bag().len() + g.green_pool().len(),
         bag_tokens: g.bag().iter().chain(g.green_pool()).copied().collect(),
         legal,
+        event_scores,
         log: &s.log,
         game_over: g.is_over(),
         ranking: g.ranking(),
@@ -845,6 +861,37 @@ mod tests {
             let action = agents[p.0].choose_action(&s.game, &s.game.legal_actions());
             s.game.apply(action).unwrap();
         }
+    }
+
+    /// The scores shown while the dice are still to use are the ones the
+    /// events are then produced for, if the nobles stay out of it.
+    #[test]
+    fn event_scores_match_what_producing_offers() {
+        fn no_bot(_: SeatKind, _: u64) -> Option<Bot> {
+            None
+        }
+        let config = Arc::new(GameConfig::embedded());
+        let mut s = Session::replay(config, no_bot, vec![SeatKind::Human; 3], 7, &[]).unwrap();
+        let mut compared = 0;
+        while !s.game.is_over() {
+            let legal = s.game.legal_actions();
+            let view = view_with("", &s, None);
+            if !matches!(s.game.phase(), Phase::Producing(_)) {
+                assert!(view.event_scores.is_empty());
+            }
+            for l in &view.legal {
+                let (Action::ProduceEvent { program, medals: 0 } | Action::ProduceFinalEvent { program }) = l.action else {
+                    continue;
+                };
+                let score = view.event_scores[&program];
+                assert!(l.text.ends_with(&format!(": {score} spectators")), "{} / {score}", l.text);
+                compared += 1;
+            }
+            drop(view);
+            let pick = legal.iter().find(|a| matches!(a, Action::EndInvesting | Action::PassAuctions | Action::EndTrading | Action::RollDice | Action::ProduceEvent { .. } | Action::ProduceFinalEvent { .. }));
+            s.game.apply(pick.unwrap_or(&legal[0]).clone()).unwrap();
+        }
+        assert!(compared > 0);
     }
 
     /// Every roll is in the log with its dice, live and when stepping
