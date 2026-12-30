@@ -516,3 +516,15 @@ against `person`, `person`, `core`. Left off.
 Looking ahead for which show to put on (kind `s`), 1000 games per field: +0.20 (se
 0.88) against `core` and +1.40 (se 0.87) against `person`, `person`, `core`, with the
 score up 0.36 and 0.39 (se 0.12 and 0.14).
+
+## Looking ahead for noble moves (2026-12-30)
+
+Costly noble moves turned up in most of the day's online games. The bot now plays out
+its `lookahead_lines` (6) best ones too (kind `n`), along with the choice of show (`s`).
+Together against the version without either, 600 games per field, a fixed number on new
+seeds: +4.17 (se 2.08) against `core` and +8.67 (se 2.01) against `person`, `person`,
+`core` (score +0.74, se 0.27, and +1.50, se 0.31). An earlier run with `--stop 3` gave
++13.00 after 100 games and +8.67 after 300; stopping early overstates a gain. In 16
+archived games the 44 noble moves it changes are worth +6.02 win points each (se 2.20).
+
+In WebAssembly a decision takes about 79 ms (90% under 240 ms, at most 482 ms).
