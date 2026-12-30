@@ -1268,7 +1268,7 @@ impl Core {
             .any(|a| matches!(a, Action::MoveNoble { .. } | Action::MoveNobleCombined { .. }));
         if dice_moves {
             let shows = (self.p.dice_after_show && !final_round).then(|| ShowWorth::new(&self.p, game, me));
-            let goal = DiceGoal { medal_weight: self.p.dice_medal_weight, rivals: RivalNobles::new(&self.p, game, me), shows };
+            let goal = DiceGoal { medal_moves: self.p.dice_medal_moves, medal_weight: self.p.dice_medal_weight, rivals: RivalNobles::new(&self.p, game, me), shows };
             let (_, a) = best_dice_line(game, me, final_round, 2, &goal);
             return a.expect("dice moves are legal");
         }
@@ -1276,18 +1276,7 @@ impl Core {
             if legal.contains(&Action::ExchangeSpecialEventForMedal) {
                 return Action::ExchangeSpecialEventForMedal;
             }
-            let now = best_final_total(game, me);
-            let mut best: Option<(u32, Action)> = None;
-            for a in legal.iter().filter(|a| matches!(a, Action::MedalMoveNoble { .. })) {
-                let mut next = game.clone();
-                if next.apply(a.clone()).is_ok() {
-                    let v = best_final_total(&next, me);
-                    if v > now && best.as_ref().is_none_or(|b| v > b.0) {
-                        best = Some((v, a.clone()));
-                    }
-                }
-            }
-            if let Some((_, a)) = best {
+            if let (_, Some(a)) = best_medal_move(game, me, legal) {
                 return a;
             }
         }
@@ -1638,8 +1627,34 @@ fn best_final_total(game: &Game, me: PlayerId) -> u32 {
         .unwrap_or(0)
 }
 
+/// The final show's points if at most one more medal is spent on moving a
+/// noble, and that move if it helps.
+fn best_medal_move(game: &Game, me: PlayerId, legal: &[Action]) -> (u32, Option<Action>) {
+    let rules = game.rules();
+    let board = rules.board.size;
+    let arena = game.player(me).arena;
+    let mut best = (best_final_total(game, me), None);
+    for a in legal {
+        let Action::MedalMoveNoble { noble, delta } = a else { continue };
+        let lands = (game.nobles()[*noble].position as i16 + *delta as i16).rem_euclid(board as i16) as u8;
+        if !arena.contains(lands, board) && !rules.is_resting_place(lands) {
+            continue; // nothing to gain
+        }
+        let mut next = game.clone();
+        if next.apply(a.clone()).is_ok() {
+            let v = best_final_total(&next, me);
+            if v > best.0 {
+                best = (v, Some(a.clone()));
+            }
+        }
+    }
+    best
+}
+
 /// What moving nobles is for.
 struct DiceGoal<'a> {
+    /// In the final round, count what a medal could still do after the dice.
+    medal_moves: bool,
     medal_weight: f64,
     rivals: RivalNobles,
     /// Judge shows as when choosing one, not just by their spectators.
@@ -1648,7 +1663,10 @@ struct DiceGoal<'a> {
 
 fn dice_value(game: &Game, me: PlayerId, final_round: bool, goal: &DiceGoal) -> f64 {
     if final_round {
-        return best_final_total(game, me) as f64;
+        // Our turn goes on once the dice are used: a medal can still bring in a
+        // noble that is only just outside.
+        let count_medals = goal.medal_moves && game.current_player() == Some(me);
+        return if count_medals { best_medal_move(game, me, &game.legal_actions()).0 } else { best_final_total(game, me) } as f64;
     }
     let p = game.player(me);
     let best = p

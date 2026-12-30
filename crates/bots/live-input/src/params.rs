@@ -189,6 +189,9 @@ pub struct Params {
     /// Dice: judge the show a noble move leads to with its closing and first
     /// production bonus, as when choosing a show, not by spectators alone.
     pub dice_after_show: bool,
+    /// In the final round, move nobles with an eye to the medal that can move
+    /// one again after the dice.
+    pub dice_medal_moves: bool,
     /// Before the final round, producing a program for the first time is
     /// worth its lasting bonus times this many spectators now.
     pub fresh_program_weight: f64,
@@ -278,6 +281,7 @@ impl Default for Params {
             dice_medal_weight: 100.0,
             dice_rival_weight: 0.005,
             dice_after_show: true,
+            dice_medal_moves: true,
             fresh_program_weight: 2.0,
             show_token_weight: 2.0,
             show_place_weight: 2.0,

@@ -487,3 +487,12 @@ ticket must now leave `ticket_keep` coins. 4000 games per field, the plain bot:
 
 Other fixed buying orders are worse than `LTEE`, 4000 games per field: `TLEE` -2.57
 and -3.50, `LETE` -1.30 and -3.72, `TELE` -7.20 and -9.18 (se 0.7 to 0.9).
+
+## The last noble move (online game, 2026-12-30)
+
+The last player of an online game moved the Emperor from just outside its arena to a
+resting place for a medal (3 points) and lost by one. Leaving it there and spending a
+medal after the dice would have brought it in for 7. The bot knew medal moves, but
+only once the dice were used. In the final round it now counts them while choosing the
+dice moves (`dice_medal_moves`): +0.72 (se 0.12) against `core` and +0.78 (se 0.14)
+against `person`, `person`, `core`, 6000 games each.
