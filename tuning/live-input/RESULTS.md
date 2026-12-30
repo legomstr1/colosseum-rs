@@ -341,3 +341,23 @@ Both changes against neither, on seeds not used to choose them, 2000 games each:
 | rough people and new bots | 23.6% | 25.5% | +0.74 (se 0.23) |
 | new bots | 19.5% | 20.7% | +0.98 (se 0.23) |
 | rough people, old and new bots, with the resting place fix (#25) in both | 23.5% | 23.9% | +0.55 (se 0.23) |
+
+## Final-round trades that can't cost the win (local game, 2026-12-30)
+
+A person offered the leader a Decoration for a Comedian: +1 for the leader, +10
+for the person, who was still far behind. The leader refused, because half of the
+rival's gain counted against it, and 0.95 was under `accept_gain`. In the final
+round the rival's gain now counts only through the bot's chance of winning
+(`final_win_weight` 60, `final_win_spread` 3), and 0.5 is enough to accept
+(`final_accept_gain`). Answers to final-round offers leave spares out, or three
+useless Lions add up to a point.
+
+`final_win_weight` 30 to 120 and `final_win_spread` 0 to 6 came out the same over
+1500 games. New against old, 10,000 games each with 3 to 5 players, paired, on
+seeds not used to choose them. "Pushy" bots make any final-round offer that gains
+them something and costs the other player nothing.
+
+| Field | Win %, before | Win %, after | Change | Score | Games that differ |
+|---|---|---|---|---|---|
+| old and new bots | 25.75% | 25.92% | +0.17 (se 0.05) | +0.03 (se 0.01) | 357 |
+| pushy bots | 25.72% | 25.93% | +0.21 (se 0.06) | +0.04 (se 0.01) | 373 |

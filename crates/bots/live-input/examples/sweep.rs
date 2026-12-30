@@ -62,6 +62,8 @@ fn main() {
     let jobs: Vec<(usize, usize)> = (0..variants.len()).flat_map(|v| (0..games).map(move |g| (v, g))).collect();
     let next = AtomicUsize::new(0);
     let stats = Mutex::new(vec![Stat::default(); variants.len()]);
+    // Per variant and game: our seats' mean wins, placement and score.
+    let paired = Mutex::new(vec![vec![[0f64; 3]; games]; variants.len()]);
     let start = std::time::Instant::now();
     std::thread::scope(|s| {
         for _ in 0..threads {
@@ -117,6 +119,12 @@ fn main() {
                     e.place += 1.0 - pos as f64 / (n - 1) as f64;
                     e.score += game.players()[i].best_score as f64;
                     e.field_score += field_mean;
+                    let share = 1.0 / mine.len() as f64;
+                    let one = [(pos == 0) as u8 as f64, 1.0 - pos as f64 / (n - 1) as f64, game.players()[i].best_score as f64];
+                    let mut pairs = paired.lock().unwrap();
+                    for (sum, x) in pairs[v][g].iter_mut().zip(one) {
+                        *sum += share * x;
+                    }
                 }
             });
         }
@@ -145,6 +153,22 @@ fn main() {
             e.score / e.n,
             e.field_score / e.n,
             variants[v]
+        );
+    }
+    let pairs = paired.into_inner().unwrap();
+    for v in 1..variants.len() {
+        // The same seeds, so the difference per game has far less noise.
+        let diff = |k: usize| {
+            let d: Vec<f64> = (0..games).map(|g| pairs[v][g][k] - pairs[0][g][k]).collect();
+            let mean = d.iter().sum::<f64>() / games as f64;
+            let var = d.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (games as f64 - 1.0).max(1.0);
+            (mean, (var / games as f64).sqrt())
+        };
+        let changed = (0..games).filter(|&g| pairs[v][g] != pairs[0][g]).count();
+        let ((w, wse), (pl, plse), (s, sse)) = (diff(0), diff(1), diff(2));
+        println!(
+            "{} against {}: win {:+.2} (se {:.2}), place {pl:+.4} (se {plse:.4}), score {s:+.2} (se {sse:.2}), {changed} games differ",
+            variants[v], variants[0], 100.0 * w, 100.0 * wse
         );
     }
 }

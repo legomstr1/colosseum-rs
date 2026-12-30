@@ -473,14 +473,107 @@ fn net_gain(p: &Params, mine: f64, theirs: f64) -> f64 {
     mine - p.rival_weight * (theirs - p.rival_free).max(0.0)
 }
 
+/// The `net_gain` that makes an offer worth accepting whatever its tokens.
+fn least_gain(p: &Params, game: &Game, money: bool) -> f64 {
+    if money {
+        p.accept_money_gain
+    } else if last_round(game) {
+        p.final_accept_gain
+    } else {
+        p.accept_gain
+    }
+}
+
+/// What helping a rival costs. Before the final round that is a share of their
+/// gain (`net_gain`). In it, what counts is whether the trade changes who wins.
+struct Stakes<'a> {
+    p: &'a Params,
+    /// Per player in the final round: the score to expect, and its variance
+    /// from the dice.
+    finals: Vec<(f64, f64)>,
+}
+
+impl<'a> Stakes<'a> {
+    fn new(p: &'a Params, game: &Game) -> Self {
+        let finals = if last_round(game) && p.final_win_weight > 0.0 {
+            game.players()
+                .iter()
+                .map(|q| {
+                    let now: u32 = game.nobles_in_arena(q.id).iter().map(|&i| game.rules().noble_value(game.nobles()[i].kind)).sum();
+                    let (mean, var) = dice_outlook(game, q.id);
+                    (best_final_total(game, q.id) as f64 - now as f64 + mean, var)
+                })
+                .collect()
+        } else {
+            vec![]
+        };
+        Stakes { p, finals }
+    }
+
+    /// The chance that `who` wins if each of the `gains` came true.
+    fn win_chance(&self, who: PlayerId, gains: &[(PlayerId, f64)]) -> f64 {
+        let score = |q: usize| self.finals[q].0 + gains.iter().filter(|g| g.0.0 == q).map(|g| g.1).sum::<f64>();
+        (0..self.finals.len())
+            .filter(|&q| q != who.0)
+            .map(|q| {
+                let var = self.finals[who.0].1 + self.finals[q].1 + self.p.final_win_spread.powi(2);
+                let lead = (score(who.0) - score(q)) / var.max(1e-6).sqrt();
+                1.0 / (1.0 + (-1.7 * lead).exp()) // close to the normal distribution
+            })
+            .product()
+    }
+
+    /// What a trade is worth to `me` when it gains `mine` and the partner,
+    /// `them`, gains `theirs`.
+    fn net(&self, me: PlayerId, them: PlayerId, mine: f64, theirs: f64) -> f64 {
+        if self.finals.is_empty() {
+            return net_gain(self.p, mine, theirs);
+        }
+        let change = self.win_chance(me, &[(me, mine), (them, theirs)]) - self.win_chance(me, &[]);
+        mine + self.p.final_win_weight * change
+    }
+}
+
+/// Mean and variance of the points `who` gets from nobles, and from medals
+/// earned moving them, over every roll from where the nobles stand now.
+fn dice_outlook(game: &Game, who: PlayerId) -> (f64, f64) {
+    let rules = game.rules();
+    let board = rules.board.size;
+    let arena = &game.player(who).arena;
+    let worth = |square: u8, kind| if arena.contains(square, board) { rules.noble_value(kind) as f64 } else { 0.0 };
+    let now: f64 = game.nobles().iter().map(|n| worth(n.position, n.kind)).sum();
+    let gain = |i: usize, d: u8| {
+        let n = &game.nobles()[i];
+        let to = (n.position + d) % board;
+        let medal = if rules.is_resting_place(to) { rules.scoring.medal_bonus as f64 } else { 0.0 };
+        worth(to, n.kind) - worth(n.position, n.kind) + medal
+    };
+    let nobles = 0..game.nobles().len();
+    let one = |d: u8| nobles.clone().map(|i| gain(i, d)).fold(f64::NEG_INFINITY, f64::max);
+    let two = |v: u8, w: u8| {
+        let apart = nobles.clone().flat_map(|i| nobles.clone().filter(move |&j| j != i).map(move |j| (i, j)));
+        apart.map(|(i, j)| gain(i, v) + gain(j, w)).fold(one(v + w), f64::max)
+    };
+    let faces = &rules.dice.faces;
+    let best = |rolls: &mut dyn Iterator<Item = f64>| now + rolls.fold(f64::NEG_INFINITY, f64::max);
+    let results: Vec<f64> = if game.player(who).loge {
+        let pairs = faces.iter().flat_map(|f| faces.iter().map(move |g| (f, g)));
+        pairs.map(|(f, g)| best(&mut f.values().iter().flat_map(|&v| g.values().iter().map(move |&w| (v, w))).map(|(v, w)| two(v, w)))).collect()
+    } else {
+        faces.iter().map(|f| best(&mut f.values().iter().map(|&v| one(v)))).collect()
+    };
+    let n = results.len() as f64;
+    let mean = results.iter().sum::<f64>() / n;
+    (mean, results.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / n)
+}
+
 /// Whether an offer with this `net_gain` is worth accepting. `money` says
 /// whether it has coins, `fair` whether the tokens are an even swap by
 /// scarcity. A smaller gain will do for a fair swap, except in the final
 /// round, when spares can't become points. A swap that gains nothing only
 /// helps the proposer.
 fn worth_accepting(p: &Params, game: &Game, gain: f64, money: bool, fair: bool) -> bool {
-    let need = if money { p.accept_money_gain } else { p.accept_gain };
-    gain >= need || (!money && fair && !last_round(game) && gain > 0.0)
+    gain >= least_gain(p, game, money) || (!money && fair && !last_round(game) && gain > 0.0)
 }
 
 /// The offers made this trading turn that were refused.
@@ -859,6 +952,7 @@ impl Core {
         let mine = &pl.assets;
         let base = plan_value(&ctx, game, mine);
         let my_cv = coin_value(&ctx, game);
+        let stakes = Stakes::new(&p, game);
 
         // Token parts: (give, get) with give empty, one, or two of a type and
         // get empty or one token.
@@ -931,12 +1025,12 @@ impl Core {
                         }
                         let my_gain = my_tok + my_cv * coins as f64;
                         let their_gain = their_tok - their_cv * coins as f64;
-                        if their_gain < p.partner_gain || net_gain(&p, my_gain, their_gain) < p.min_offer_gain {
+                        if their_gain < p.partner_gain || stakes.net(me, q.id, my_gain, their_gain) < p.min_offer_gain {
                             continue;
                         }
                         let weigh = |s: &[Asset]| s.iter().map(|a| w[a.index()]).sum::<f64>();
                         if p.acceptable_offers
-                            && !worth_accepting(&p, game, net_gain(&p, their_gain, my_gain), coins != 0, weigh(give) >= weigh(get))
+                            && !worth_accepting(&p, game, stakes.net(q.id, me, their_gain, my_gain), coins != 0, weigh(give) >= weigh(get))
                         {
                             continue;
                         }
@@ -992,7 +1086,11 @@ impl Core {
             return Action::RejectTrade;
         }
         after.add_all(&t.give);
-        let ctx = Ctx::new(&p, game, me);
+        let mut ctx = Ctx::new(&p, game, me);
+        if last_round(game) && p.final_win_weight > 0.0 {
+            // Only points count now: a pile of spares must not add up to one.
+            ctx.spare_weight = 0.0;
+        }
         let coins = t.give_coins as i64 - t.receive_coins as i64;
         let mut theirs = game.player(offer.from).assets.clone();
         theirs.remove_all(&t.give);
@@ -1000,7 +1098,7 @@ impl Core {
         let hands = [(me, &after), (offer.from, &theirs)];
         let their_ctx = Ctx::new(&p, game, offer.from);
         let mine_gain = trade_gain(&ctx, game, &hands, coins);
-        let gain = net_gain(&p, mine_gain, trade_gain(&their_ctx, game, &hands, -coins));
+        let gain = Stakes::new(&p, game).net(me, offer.from, mine_gain, trade_gain(&their_ctx, game, &hands, -coins));
         let w = ctx.w;
         let weigh = |s: &Assets| s.iter().map(|(a, n)| n as f64 * w[a.index()]).sum::<f64>();
         let fair = weigh(&t.give) - weigh(&t.receive);
@@ -1060,6 +1158,7 @@ impl Core {
         };
         // They may overpay as much as they offered to themselves.
         let limit = p.max_overpay.max(overpay(their_ctx, game, &t.give, &t.receive, coins, 0.0));
+        let stakes = Stakes::new(p, game);
         let mut best: Option<(f64, TradeTerms)> = None;
         for get in gets.iter().filter(|g| them.assets.contains_all(g)) {
             for give in &gives {
@@ -1076,8 +1175,8 @@ impl Core {
                 let their_stars = star_points(their_ctx, game, &hands) - star_points(their_ctx, game, &[]);
                 // The fewest extra coins that make it worth our while.
                 let ask = (0..=max_ask).find(|&ask| {
-                    let need = if coins + ask == 0 { p.accept_gain } else { p.accept_money_gain };
-                    net_gain(p, my_gain + cv * ask as f64, their_gain - their_cv * ask as f64) >= need
+                    let net = stakes.net(me.id, them.id, my_gain + cv * ask as f64, their_gain - their_cv * ask as f64);
+                    net >= least_gain(p, game, coins + ask != 0)
                 });
                 let Some(ask) = ask else { continue };
                 let theirs_after = their_gain - their_cv * ask as f64;
@@ -1836,6 +1935,29 @@ mod tests {
                 game.apply(Action::RejectTrade).unwrap();
             }
         }
+    }
+
+    /// Final round of a local game: a person offered the runaway leader a
+    /// Decoration for a Comedian. It gained the leader a point and the person
+    /// ten, still far behind, but the leader refused.
+    #[test]
+    fn a_safe_leader_takes_a_point_in_the_final_round() {
+        for moves in [248, 250, 254, 256] {
+            let game = saved(include_str!("../testdata/local-comedian.json"), moves);
+            let leader = game.current_player().unwrap();
+            let answer = |p: Params| Core::new(1, p).choose(&game, &game.legal_actions());
+            assert_eq!(answer(Params::default()), Action::AcceptTrade, "move {moves}");
+            let before = Params { final_win_weight: 0.0, final_accept_gain: 1.0, ..Params::default() };
+            assert_eq!(answer(before), Action::RejectTrade, "move {moves}");
+            // The same deal is refused by a leader it would put at risk.
+            let p = Params::default();
+            let mut close = Stakes::new(&p, &game);
+            close.finals[0].0 = close.finals[leader.0].0 - 5.0;
+            assert!(close.net(leader, PlayerId(0), 1.0, 10.0) < 0.0);
+        }
+        // A Decoration for a Torch would have gained it nothing.
+        let game = saved(include_str!("../testdata/local-comedian.json"), 252);
+        assert_ne!(Core::new(1, Params::default()).choose(&game, &game.legal_actions()), Action::AcceptTrade);
     }
 
     /// Final round of online game CDAQV0, `moves` in: one bot had 8 coins and a

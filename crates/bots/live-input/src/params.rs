@@ -77,6 +77,12 @@ pub struct Params {
     /// helping a rival is a cost.
     pub rival_weight: f64,
     pub rival_free: f64,
+    /// Final round: instead of `rival_weight`, a trade costs or earns this many
+    /// points times the change in our chance of winning, so a rival who can't
+    /// catch us may gain freely (0 = use `rival_weight` there too).
+    pub final_win_weight: f64,
+    /// How unsure final scores are beyond the dice, in points.
+    pub final_win_spread: f64,
     /// While a player's final event isn't settled, their hand counts for every
     /// event they could still go for: one this many expected points behind the
     /// best weighs about a third as much (0 = only the best counts).
@@ -97,6 +103,8 @@ pub struct Params {
     pub final_star_weight: f64,
     /// Accept offers worth at least this much to us.
     pub accept_gain: f64,
+    /// The same in the final round, where a point is a point.
+    pub final_accept_gain: f64,
     /// Trade money as well as tokens.
     pub money_trades: bool,
     /// Coin amounts tried in money offers.
@@ -185,6 +193,8 @@ impl Default for Params {
             need_worth: 2.5,
             rival_weight: 0.5,
             rival_free: 2.0,
+            final_win_weight: 60.0,
+            final_win_spread: 3.0,
             open_event_spread: 4.0,
             joker_worth: 1.25,
             asks_per_token: 1,
@@ -192,6 +202,7 @@ impl Default for Params {
             star_weight: 0.5,
             final_star_weight: 1.0,
             accept_gain: 1.0,
+            final_accept_gain: 0.5,
             money_trades: true,
             price_ladder: vec![2, 4, 6, 9, 12, 15],
             money_refusals: 2,
