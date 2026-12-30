@@ -2,16 +2,17 @@
 //! sensible choices out with new luck and the plain bot in every seat, and
 //! changes the bot's mind when another choice does clearly better.
 
-use crate::core::{Core, last_round};
+use crate::core::{Core, expansion, last_round};
 use crate::params::Params;
 use impresario_engine::{Action, Game, Phase, PlayerId};
 
 /// The other choices worth playing out, `first` (the bot's own) leading.
 /// Empty when this isn't a decision to look ahead for.
-fn choices(p: &Params, game: &Game, legal: &[Action], first: &Action) -> Vec<Action> {
+fn choices(p: &Params, game: &Game, legal: &[Action], events: &[Action], first: &Action) -> Vec<Action> {
     let kinds = &p.lookahead_kinds;
     let min_bid = legal.iter().filter_map(|a| if let Action::Bid { amount } = a { Some(*amount) } else { None }).min();
     let opening = game.rules().acquiring.minimum_opening_bid;
+    let best_expansion = game.current_player().and_then(|me| expansion(game, me, legal));
     let wanted = |a: &Action| match (game.phase(), a) {
         (Phase::Acquiring(q), Action::Bid { amount }) => q.auction.is_some() && kinds.contains('b') && Some(*amount) == min_bid,
         (Phase::Acquiring(_), Action::PassBid) => kinds.contains('b'),
@@ -22,6 +23,8 @@ fn choices(p: &Params, game: &Game, legal: &[Action], first: &Action) -> Vec<Act
         (Phase::Investing { .. }, Action::BuyProgram { program }) => {
             last_round(game) && kinds.contains('e') && game.config().event(*program).is_some_and(|d| d.size > 1)
         }
+        (Phase::Investing { .. }, Action::BuildLoge | Action::BuySeasonTicket) => kinds.contains('i') && !last_round(game),
+        (Phase::Investing { .. }, a) => kinds.contains('i') && !last_round(game) && best_expansion.as_ref() == Some(a),
         _ => false,
     };
     // Cashing a medal or ending a phase is no choice of its own.
@@ -29,13 +32,14 @@ fn choices(p: &Params, game: &Game, legal: &[Action], first: &Action) -> Vec<Act
         Action::ExchangeMedalForCoins => matches!(game.phase(), Phase::Investing { .. }) && last_round(game) && kinds.contains('e'),
         Action::ProposeTrade { .. } => kinds.contains('p'),
         Action::CounterTrade { .. } => kinds.contains('a'),
+        Action::EndInvesting => kinds.contains('i') && !last_round(game),
         a => wanted(a),
     };
     if !ours {
         return vec![];
     }
     let mut out = vec![first.clone()];
-    out.extend(legal.iter().filter(|a| *a != first && wanted(a)).cloned());
+    out.extend(legal.iter().filter(|a| *a != first && (wanted(a) || events.contains(a))).cloned());
     out
 }
 
@@ -55,11 +59,11 @@ fn play_out(plain: &Params, game: &Game, first: &Action, me: PlayerId, luck: u64
 }
 
 /// `first`, or a choice that beats it by more than chance.
-pub(crate) fn second_thoughts(p: &Params, game: &Game, me: PlayerId, legal: &[Action], first: Action, luck: u64) -> Action {
+pub(crate) fn second_thoughts(p: &Params, game: &Game, me: PlayerId, legal: &[Action], events: &[Action], first: Action, luck: u64) -> Action {
     if p.lookahead_games == 0 || game.round() < p.lookahead_from {
         return first;
     }
-    let mut left = choices(p, game, legal, &first);
+    let mut left = choices(p, game, legal, events, &first);
     if left.len() < 2 {
         return first;
     }

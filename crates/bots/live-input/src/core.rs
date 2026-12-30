@@ -802,6 +802,24 @@ impl Core {
             .max_by(|a, b| a.0.total_cmp(&b.0))
     }
 
+    /// Up to `most` affordable programs that beat our best producible event,
+    /// likeliest first, whatever they do to the money for the rest of the plan.
+    pub(crate) fn better_programs(&self, game: &Game, me: PlayerId, legal: &[Action], most: usize) -> Vec<Action> {
+        let p = Params { mid_buy_slack: f64::INFINITY, ..self.p.clone() };
+        let ctx = Ctx::new(&p, game, me);
+        let core = Core::new(0, p.clone());
+        let mut left: Vec<Action> = legal.iter().filter(|a| matches!(a, Action::BuyProgram { .. })).cloned().collect();
+        let mut out = vec![];
+        while out.len() < most
+            && let Some((gain, a)) = core.mid_program(&ctx, game, me, &left)
+            && gain > 0.0
+        {
+            left.retain(|b| *b != a);
+            out.push(a);
+        }
+        out
+    }
+
     fn buy_final_event(&mut self, ctx: &Ctx, game: &Game, me: PlayerId, legal: &[Action]) -> Option<Action> {
         let p = game.player(me);
         let shops = ctx.p.final_shop_keep > 0.0;
@@ -1342,7 +1360,12 @@ impl Core {
             return a;
         }
         let luck = self.rng.next_u64();
-        let better = second_thoughts(&self.p, game, me, legal, a.clone(), luck);
+        let events = if matches!(game.phase(), Phase::Investing { .. }) && !last_round(game) && self.p.lookahead_kinds.contains('m') {
+            self.better_programs(game, me, legal, self.p.lookahead_events)
+        } else {
+            vec![]
+        };
+        let better = second_thoughts(&self.p, game, me, legal, &events, a.clone(), luck);
         if better != a && matches!(a, Action::ProposeTrade { .. } | Action::CounterTrade { .. }) {
             self.pending = None; // that offer was never made
         }
@@ -1706,7 +1729,7 @@ fn best_dice_line(game: &Game, me: PlayerId, final_round: bool, depth: u32, goal
 /// Expand toward the nearest noble resting place the finished arena can still
 /// reach (landing a noble there earns a medal and it counts for the show), then
 /// toward a square with a noble on it now, then right.
-fn expansion(game: &Game, me: PlayerId, legal: &[Action]) -> Option<Action> {
+pub(crate) fn expansion(game: &Game, me: PlayerId, legal: &[Action]) -> Option<Action> {
     let rules = game.rules();
     let board = rules.board.size;
     let arena = game.player(me).arena;
