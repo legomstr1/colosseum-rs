@@ -15,7 +15,7 @@
 
 use crate::params::Params;
 use impresario_engine::rng::Rng;
-use impresario_engine::{Action, Asset, Assets, EventDef, Game, Phase, PlayerId, Side, TradeTerms};
+use impresario_engine::{Action, Asset, Assets, DieFace, EventDef, Game, Phase, PlayerId, Side, TradeTerms};
 use std::collections::HashSet;
 
 pub(crate) fn last_round(game: &Game) -> bool {
@@ -769,8 +769,18 @@ impl Core {
                     p.open_gain
                 };
                 let worth = g > 0.0 && g >= threshold;
-                if worth && pl.coins < min {
-                    let medals_needed = (min - pl.coins).div_ceil(medal_coins);
+                let medals_needed = min.saturating_sub(pl.coins).div_ceil(medal_coins);
+                // The final event's money is set aside by the round before it,
+                // but medals can top it up, and a batch that fills real gaps
+                // is worth more than the medals it may cost.
+                let medal_backed = p.medal_backed_gain > 0.0
+                    && g >= p.medal_backed_gain
+                    && spare + (pl.medals * medal_coins) as i64 >= 0;
+                let affordable = final_round
+                    || spare + (medals_needed * medal_coins) as i64 >= 0
+                    || medal_backed
+                    || game.round() + 1 < game.rules().num_rounds;
+                if worth && affordable && pl.coins < min {
                     // In the final round a cashed medal costs its points.
                     let pays = !final_round || g - (medals_needed as f64) * medal_points >= threshold;
                     if medals_needed <= pl.medals && pays && legal.contains(&Action::ExchangeMedalForCoins) {
@@ -778,14 +788,6 @@ impl Core {
                     }
                     return Action::PassAuctions;
                 }
-                // The final event's money is set aside by the round before it,
-                // but medals can top it up, and a batch that fills real gaps
-                // is worth more than the medals it may cost.
-                let medal_backed = p.medal_backed_gain > 0.0
-                    && g >= p.medal_backed_gain
-                    && spare + (pl.medals * medal_coins) as i64 >= 0;
-                let affordable =
-                    final_round || spare >= 0 || medal_backed || game.round() + 1 < game.rules().num_rounds;
                 let open = Action::StartAuction { market, bid: min };
                 if worth && affordable && legal.contains(&open) { open } else { Action::PassAuctions }
             }
@@ -1111,7 +1113,7 @@ impl Core {
             .iter()
             .any(|a| matches!(a, Action::MoveNoble { .. } | Action::MoveNobleCombined { .. }));
         if dice_moves {
-            let (_, a) = best_dice_line(game, me, final_round, 2, self.p.dice_medal_weight);
+            let (_, a) = best_dice_line(game, me, final_round, 2, self.p.dice_medal_weight, &RivalNobles::new(&self.p, game, me));
             return a.expect("dice moves are legal");
         }
         if final_round {
@@ -1161,8 +1163,11 @@ impl Core {
         let ctx = Ctx::new(&p, game, me);
         let mine = &game.player(me).assets;
         let value = |s: &Assets| hand_value(&ctx, game, &[(me, s)]);
+        let Phase::Closing(closing) = game.phase() else { unreachable!() };
+        let show = AfterShow::new(&p, game, me);
+        let donation = closing.donation.filter(|_| p.closing_lookahead);
         let scored = legal.iter().filter_map(|a| match a {
-            Action::DiscardAsset { asset } => with(mine, &[], &[*asset]).map(|s| (value(&s), a)),
+            Action::DiscardAsset { asset } => with(mine, &[], &[*asset]).map(|s| (show.settled(&s, donation), a)),
             Action::RequestAsset { asset } => with(mine, &[*asset], &[]).map(|s| (value(&s), a)),
             _ => None,
         });
@@ -1244,16 +1249,36 @@ impl<'a> AfterShow<'a> {
         AfterShow { game, me, ctxs, places }
     }
 
-    /// The token `taker` would ask `donor` for, and the hands that leaves them.
-    fn taken(&self, taker: (PlayerId, &Assets), donor: (PlayerId, &Assets)) -> Option<(Assets, Assets)> {
-        let ctx = &self.ctxs[taker.0.0];
-        Asset::ALL
+    /// What our `hand` is worth once `donation` (receiver, donor) is made. The
+    /// receiver likely takes the token that helps them most, but people don't
+    /// always see it our way: one worth `closing_spread` less to them is about
+    /// a third as likely (0 = always the best).
+    fn settled(&self, hand: &Assets, donation: Option<(PlayerId, PlayerId)>) -> f64 {
+        let (game, me) = (self.game, self.me);
+        let ctx = &self.ctxs[me.0];
+        let Some((last, leader)) = donation.filter(|&(r, d)| r != d && (r == me || d == me)) else {
+            return hand_value(ctx, game, &[(me, hand)]);
+        };
+        let hand_of = |q: PlayerId| if q == me { hand } else { &game.player(q).assets };
+        // (worth to the receiver, worth to us) of each token they could take.
+        let takes: Vec<(f64, f64)> = Asset::ALL
             .into_iter()
             .filter(|a| a.is_standard())
-            .filter_map(|a| Some((with(taker.1, &[a], &[])?, with(donor.1, &[], &[a])?)))
-            .map(|(t, d)| (hand_value(ctx, self.game, &[(taker.0, &t), (donor.0, &d)]), t, d))
-            .max_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, t, d)| (t, d))
+            .filter_map(|a| Some((with(hand_of(last), &[a], &[])?, with(hand_of(leader), &[], &[a])?)))
+            .map(|(t, d)| {
+                let hands = [(last, &t), (leader, &d)];
+                (hand_value(&self.ctxs[last.0], game, &hands), hand_value(ctx, game, &hands))
+            })
+            .collect();
+        let Some(best) = takes.iter().copied().max_by(|a, b| a.0.total_cmp(&b.0)) else {
+            return hand_value(ctx, game, &[(me, hand)]);
+        };
+        let spread = ctx.p.closing_spread;
+        if last == me || spread <= 0.0 {
+            return best.1;
+        }
+        let odds = |t: &(f64, f64)| ((t.0 - best.0) / spread).exp();
+        takes.iter().map(|t| odds(t) * t.1).sum::<f64>() / takes.iter().map(odds).sum::<f64>()
     }
 
     /// The worth, in spectators, of a show with this many spectators that uses
@@ -1262,33 +1287,35 @@ impl<'a> AfterShow<'a> {
         let (game, me) = (self.game, self.me);
         let ctx = &self.ctxs[me.0];
         let mine = &game.player(me).assets;
-        let (discard, hand) = used
-            .iter()
-            .filter_map(|(a, _)| with(mine, &[], &[a]))
-            .map(|h| (hand_value(ctx, game, &[(me, &h)]), h))
-            .max_by(|a, b| a.0.total_cmp(&b.0))
-            .unwrap_or_else(|| (hand_value(ctx, game, &[]), mine.clone()));
-        let kept = discard - hand_value(ctx, game, &[]);
+        let now = hand_value(ctx, game, &[]);
 
         let mut places = self.places.clone();
         places[me.0].0 = places[me.0].0.max(spectators);
         places[me.0].1 += spectators;
-        let mut place = 0.0;
+        let mut podium = 0.0;
+        let mut donation = None;
         if game.supply().podiums > 0 {
             let seats = || (0..places.len()).map(PlayerId);
             let leader = seats().max_by_key(|q| places[q.0]).expect("players");
             let last = seats().min_by_key(|q| places[q.0]).expect("players");
             if leader == me {
-                place += game.rules().scoring.podium_bonus as f64;
+                podium = game.rules().scoring.podium_bonus as f64;
             }
-            if leader != last && (leader == me || last == me) {
-                let hand_of = |q: PlayerId| if q == me { &hand } else { &game.player(q).assets };
-                if let Some((t, d)) = self.taken((last, hand_of(last)), (leader, hand_of(leader))) {
-                    place += hand_value(ctx, game, &[(last, &t), (leader, &d)]) - discard;
-                }
-            }
+            donation = Some((last, leader));
         }
-        ctx.p.show_token_weight * kept + ctx.p.show_place_weight * place
+        let (tokens, place) = (ctx.p.show_token_weight, ctx.p.show_place_weight);
+        // Each token we could discard: (hand value then, after the donation).
+        let discards: Vec<(f64, f64)> = used
+            .iter()
+            .filter_map(|(a, _)| with(mine, &[], &[a]))
+            .map(|h| (hand_value(ctx, game, &[(me, &h)]), self.settled(&h, donation)))
+            .collect();
+        let score = |&(kept, settled): &(f64, f64)| tokens * (kept - now) + place * (podium + settled - kept);
+        let by = |d: &(f64, f64)| if ctx.p.closing_lookahead { d.1 } else { d.0 };
+        discards
+            .iter()
+            .max_by(|a, b| by(a).total_cmp(&by(b)))
+            .map_or_else(|| score(&(now, self.settled(mine, donation))), score)
     }
 }
 
@@ -1412,11 +1439,51 @@ fn dice_value(game: &Game, me: PlayerId, final_round: bool, medal_w: f64) -> f64
     p.medals as f64 * medal_w + best
 }
 
-fn best_dice_line(game: &Game, me: PlayerId, final_round: bool, depth: u32, medal_w: f64) -> (f64, Option<Action>) {
+/// What nobles are worth to the rivals who still have to produce this round.
+struct RivalNobles {
+    /// By square: how surely a noble there ends up in a rival's arena, summed
+    /// over the rivals and times `dice_rival_weight`.
+    chance: Vec<f64>,
+}
+
+impl RivalNobles {
+    fn new(p: &Params, game: &Game, me: PlayerId) -> Self {
+        let rules = game.rules();
+        let board = rules.board.size;
+        let n = game.num_players();
+        let order = |q: PlayerId| (q.0 + n - game.start_player().0) % n;
+        let chance = |square: u8| -> f64 {
+            let rivals = game.players().iter().filter(|q| order(q.id) > order(me));
+            rivals
+                .map(|q| {
+                    let lands = |d: u8| q.arena.contains((square + d) % board, board);
+                    if lands(0) {
+                        return 1.0;
+                    }
+                    let faces = &rules.dice.faces;
+                    let one = |f: &DieFace| f.values().iter().any(|&v| lands(v));
+                    if !q.loge {
+                        return faces.iter().filter(|f| one(f)).count() as f64 / faces.len() as f64;
+                    }
+                    let both = |f: &DieFace, g: &DieFace| f.values().iter().any(|&v| g.values().iter().any(|&w| lands(v + w)));
+                    let hits = faces.iter().flat_map(|f| faces.iter().map(move |g| (f, g)));
+                    hits.filter(|(f, g)| one(f) || one(g) || both(f, g)).count() as f64 / (faces.len() * faces.len()) as f64
+                })
+                .sum()
+        };
+        RivalNobles { chance: (0..board).map(|s| p.dice_rival_weight * chance(s)).collect() }
+    }
+
+    fn cost(&self, game: &Game) -> f64 {
+        game.nobles().iter().map(|n| self.chance[n.position as usize] * game.rules().noble_value(n.kind) as f64).sum()
+    }
+}
+
+fn best_dice_line(game: &Game, me: PlayerId, final_round: bool, depth: u32, medal_w: f64, rivals: &RivalNobles) -> (f64, Option<Action>) {
     let still_rolling = matches!(game.phase(), Phase::Producing(pr) if pr.used.iter().any(|u| !u))
         && game.current_player() == Some(me);
     if depth == 0 || !still_rolling {
-        return (dice_value(game, me, final_round, medal_w), None);
+        return (dice_value(game, me, final_round, medal_w) - rivals.cost(game), None);
     }
     let mut best = (f64::NEG_INFINITY, None);
     for a in game.legal_actions() {
@@ -1427,7 +1494,7 @@ fn best_dice_line(game: &Game, me: PlayerId, final_round: bool, depth: u32, meda
         if next.apply(a.clone()).is_err() {
             continue;
         }
-        let (v, _) = best_dice_line(&next, me, final_round, depth - 1, medal_w);
+        let (v, _) = best_dice_line(&next, me, final_round, depth - 1, medal_w, rivals);
         if v > best.0 {
             best = (v, Some(a));
         }
@@ -1610,6 +1677,40 @@ mod tests {
         assert!(game.markets()[market].contains(&Asset::Ship));
     }
 
+    fn jkm8rn(moves: usize) -> Game {
+        saved(include_str!("../testdata/jkm8rn.json"), moves)
+    }
+
+    /// Round 4: the bot leads, so last place takes a token from it after the
+    /// discard. It used to give up a Scenery it needed and then lose the
+    /// Comedian too.
+    #[test]
+    fn the_closing_discard_expects_last_places_request() {
+        let game = jkm8rn(192);
+        assert_eq!(choice(&game), Action::DiscardAsset { asset: Asset::Comedian });
+        let before = Params { closing_lookahead: false, ..Params::default() };
+        let action = Core::new(1, before).choose(&game, &game.legal_actions());
+        assert_eq!(action, Action::DiscardAsset { asset: Asset::Scenery });
+    }
+
+    /// Final round: no noble move helps the bot's own show, and the Emperor
+    /// (noble 0, the first listed) would go toward two players yet to produce.
+    #[test]
+    fn equal_noble_moves_are_settled_by_what_rivals_get() {
+        let game = jkm8rn(222);
+        let emperor = |a: &Action| matches!(a, Action::MoveNoble { noble: 0, .. } | Action::MoveNobleCombined { noble: 0, .. });
+        assert!(!emperor(&choice(&game)));
+        let before = Params { dice_rival_weight: 0.0, ..Params::default() };
+        assert!(emperor(&Core::new(1, before).choose(&game, &game.legal_actions())));
+    }
+
+    /// Round 4: the bot cashed a medal to open a market and then found that
+    /// the market cost money its final event needed.
+    #[test]
+    fn no_medal_is_cashed_for_a_market_it_wont_open() {
+        assert_eq!(choice(&jkm8rn(150)), Action::PassAuctions);
+    }
+
     fn gain_for(p: &Params, game: &Game, who: PlayerId, from: PlayerId, to: PlayerId, t: &TradeTerms) -> f64 {
         let (mut a, mut b) = (game.player(from).assets.clone(), game.player(to).assets.clone());
         assert!(a.remove_all(&t.give) && b.remove_all(&t.receive));
@@ -1629,7 +1730,7 @@ mod tests {
         let p = Params::default();
         let config = Arc::new(GameConfig::embedded());
         let (mut token_counters, mut final_counters) = (0, 0);
-        for seed in 0..24u64 {
+        for seed in 0..48u64 {
             let mut game = Game::new(config.clone(), 4, seed).unwrap();
             let mut cores: Vec<Core> = (0..4).map(|i| Core::new(seed * 7 + i, p.clone())).collect();
             cores[0].p.acceptable_offers = false;

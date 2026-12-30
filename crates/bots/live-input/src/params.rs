@@ -132,6 +132,10 @@ pub struct Params {
     /// Dice: weight of a medal against one spectator now (100 = medals
     /// always first).
     pub dice_medal_weight: f64,
+    /// Dice: what a noble likely to stand in the arena of a rival who still
+    /// has to produce costs, per spectator it brings them. Small enough only
+    /// to settle ties.
+    pub dice_rival_weight: f64,
     /// Before the final round, producing a program for the first time is
     /// worth its lasting bonus times this many spectators now.
     pub fresh_program_weight: f64,
@@ -141,6 +145,11 @@ pub struct Params {
     /// The same for the podium it may win and the token that last place takes
     /// from the leader.
     pub show_place_weight: f64,
+    /// Choose the closing discard by the hand left after last place has taken
+    /// a token too, when we are the one giving or taking it.
+    pub closing_lookahead: bool,
+    /// How unsure we are which token last place takes, in points of hand value.
+    pub closing_spread: f64,
 }
 
 impl Default for Params {
@@ -197,9 +206,12 @@ impl Default for Params {
             coin_margin: 12.0,
             coin_final: 0.03,
             dice_medal_weight: 100.0,
+            dice_rival_weight: 0.005,
             fresh_program_weight: 2.0,
             show_token_weight: 2.0,
             show_place_weight: 2.0,
+            closing_lookahead: true,
+            closing_spread: 1.0,
         }
     }
 }
