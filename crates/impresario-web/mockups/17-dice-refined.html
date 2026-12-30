@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Impresario dice mockups</title>
+<meta name="claude:search" content="Five small changes to how a player picks dice in the board game Impresario, each playable on a ring-shaped board beside the version in the game today. Switch with the tabs along the top; the dice can be rolled again.">
+<link rel="stylesheet" href="../static/style.css">
+<style>
+  /* Today's dice stage and five changes to it, one at a time, all playable. The board,
+     dice and colors are the game's own style.css; only what differs is here. */
+  body { overflow: auto; }
+  .mock { min-height: 100vh; height: 100vh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 10px; padding: 12px 18px 16px; }
+  .top { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tabs button { border: 1px solid var(--line-strong); background: var(--bg); border-radius: 10px; padding: 9px 14px; cursor: pointer; font-weight: 600; }
+  .tabs button[aria-selected=true] { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+  .about { margin: 0; color: var(--ink-2b); font-size: 15px; line-height: 1.45; max-width: 95ch; }
+  #ring { min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+  :is(button, .drag):focus-visible { outline: 3px solid var(--p0); outline-offset: 2px; }
+  .drag { touch-action: none; cursor: grab; }
+  .noble .ic { pointer-events: none; }
+  .noble { transition: opacity .15s; }
+  .ring.picking .nobles .noble:not(.sel) { opacity: .4; }
+  .ring .can { animation: can 1.6s ease-in-out infinite; }
+  @keyframes can { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--p0) 45%, transparent); } }
+  .noble.over, .bigdie.over { outline: 4px solid var(--p0); outline-offset: 2px; }
+  .sq.hot { border: 2px solid var(--ink); background: var(--gold-soft); }
+  .landing { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 4px; border: 0; background: none; cursor: pointer; border-radius: 9px; }
+  .landing .minidie { white-space: nowrap; min-width: calc(var(--s) * .3); height: calc(var(--s) * .3); font-size: max(10px, calc(var(--s) * .16)); padding: 0 4px; box-shadow: 0 2px 0 var(--die-edge); }
+  /* A noble already there stays clickable: the landing takes the corner. */
+  .sq:has(.nobles) .landing { inset: 52% 0 0 0; justify-content: flex-end; padding: 0 4px 4px 0; z-index: 3; }
+  .sq:has(.nobles) .landing .minidie { height: calc(var(--s) * .26); }
+  .sq:has(.nobles) .landing .noble { width: 34% !important; }
+  .carry { position: fixed; z-index: 50; pointer-events: none; transform: translate(-50%, -50%) rotate(-4deg); filter: drop-shadow(0 8px 10px rgba(0,0,0,.3)); }
+  .carry .noble { width: 52px; }
+  .bigdie.dim { opacity: .35; }
+  .bigdie.lift { transform: translateY(-3px); border-color: var(--ink); box-shadow: 0 4px 0 var(--ink); }
+  .bigdie .piece, .slot .noble { width: 44px; }
+  .slot { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .slot .seat { width: 48px; height: 48px; border-radius: 12px; border: 2px dashed var(--line-strong); display: flex; align-items: center; justify-content: center; }
+  .slot .seat.full { border: 0; }
+  .stack { display: flex; }
+  .stack .bigdie + .bigdie { margin-left: -14px; }
+  .plans { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; }
+  .plan { border: 1.5px solid var(--line-strong); background: var(--card); border-radius: 18px; padding: 16px 20px; cursor: pointer; display: flex; flex-direction: column; gap: 14px; align-items: center; font-weight: 650; font-size: 16px; }
+  .plan:hover { border-color: var(--ink); box-shadow: 0 4px 0 var(--line-strong); transform: translateY(-2px); }
+  .plan .pic { display: flex; gap: 20px; align-items: center; }
+  .plan .pair { display: flex; gap: 6px; align-items: center; }
+  .plan .minidie { min-width: 34px; height: 34px; font-size: 15px; border-radius: 9px; padding: 0 6px; }
+  .pawn { width: 34px; height: 34px; border-radius: 9px; background: var(--soft); border: 1px solid var(--line-strong); color: var(--muted); display: inline-flex; align-items: center; justify-content: center; font-size: 22px; }
+  .steps { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  .steps .bigdie { min-width: 56px; }
+  .steps .sep { width: 1.5px; height: 48px; background: var(--line-strong); }
+  .grid { border-collapse: separate; border-spacing: 5px; }
+  .grid th { font-weight: 500; padding: 0 2px 2px; }
+  .grid th .minidie { min-width: 28px; height: 28px; font-size: 13px; }
+  .grid th .minidie + .minidie { margin-left: 2px; }
+  .grid .gap { border-left: 2px solid var(--line-strong); padding-left: 8px; }
+  .grid .noble { width: 34px; }
+  .cell { min-width: 62px; height: 36px; border-radius: 9px; border: 1px solid var(--line); background: var(--soft); cursor: pointer; display: flex; gap: 5px; align-items: center; justify-content: center; font-weight: 700; padding: 0 6px; color: var(--faint-2); }
+  .cell:hover { border-color: var(--ink); }
+  .cell.up { background: var(--good-bg); color: var(--good); }
+  .cell.down { background: var(--short); color: var(--short-ink); }
+  .cell .ic { font-size: 16px; }
+  .gone { opacity: .3; }
+  .done { display: flex; flex-direction: column; gap: 16px; align-items: center; }
+  .done .st-row { font-size: 22px; font-weight: 750; }
+  .done .noble { width: 48px; }
+  .foot { display: flex; gap: 8px; }
+  .stage { user-select: none; }
+  /* A noble under a faded one stays clickable, except in today's version. */
+  .fix .sq .nobles ~ .ghosts { inset: 58% 0 0 56%; }
+  .fix .sq .nobles ~ .ghosts .gmove { padding: 0 3px 3px 0; }
+  .fix .sq .nobles ~ .ghosts .gmove .noble { width: 80%; }
+  .bigdie.total { width: auto; padding: 0 14px; flex-direction: column; gap: 6px; }
+  .total .minis { display: flex; gap: 3px; }
+  .total .roman { font-size: max(18px, calc(var(--s) * .3)); }
+  .dicepair .or { width: 1.5px; height: 48px; background: var(--line-strong); margin: 0 4px; }
+  .split { padding: 0; width: auto; overflow: hidden; cursor: default; }
+  .split button { border: 0; background: none; height: 100%; min-width: 42px; cursor: pointer; padding: 0 10px; }
+  .split button + button { border-left: 1.5px solid var(--die-line); }
+  .split button.on { background: var(--die-ink); }
+  .split button.on .roman { color: var(--die); }
+  .split .roman { font-size: max(18px, calc(var(--s) * .3)); }
+  .dicepair { transition: gap .15s; }
+  .dicepair.apart { gap: 28px; }
+  .dicepair.joined { gap: 0; }
+  .dicepair.joined .bigdie:first-child { border-radius: 20px 0 0 20px; }
+  .dicepair.joined .bigdie:last-child { border-radius: 0 20px 20px 0; border-left-width: 0; }
+  .waiting .bigdie { animation: can 1.6s ease-in-out infinite; }
+  .gain { position: absolute; z-index: 3; left: 50%; bottom: 3px; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: 999px; font-size: 12px; font-weight: 750; background: var(--ink); color: var(--on-ink); white-space: nowrap; pointer-events: none; }
+  .gain.down { background: var(--bad); color: var(--bg); }
+  .pscore.next { background: var(--good); color: var(--bg); }
+  @media (max-width: 899px) {
+    .mock { height: auto; padding: 10px 12px 20px; }
+    .tabs button { padding: 9px 11px; }
+    .stage { min-height: 230px; padding: 16px 10px; }
+    .cell { min-width: 35px; padding: 0 2px; font-size: 12px; }
+    .ring .nobles .noble { width: 62%; }
+    .grid { border-spacing: 3px; }
+    .grid .noble { width: 24px; }
+    .grid th .minidie { min-width: 20px; height: 24px; font-size: 11px; padding: 0 2px; }
+    .grid .gap { padding-left: 4px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .ring .can { animation: none; outline: 2px solid var(--p0); } }
+</style>
+</head>
+<body>
+<div class="mock">
+  <div class="top">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <span class="spacer"></span>
+    <button class="btn" id="count"></button>
+    <button class="btn" id="again">Roll again</button>
+  </div>
+  <p class="about" id="about"></p>
+  <div id="ring"></div>
+</div>
+<script src="../static/icons.js"></script>
+<script>
+'use strict';
+{
+const N = 36;
+const REST = new Set([0, 6, 12, 19, 26, 30]);
+const ARENAS = [{ start: 8, len: 3 }, { start: 20, len: 3 }, { start: 31, len: 3 }]; // yours is the first
+const WORTH = { Emperor: 7, Consul: 5, Senator: 3 };
+const HUES = {
+  Emperor: { bg: '#ffd6d2', fg: '#a8241a', dark: '#ff8a88' },
+  Consul: { bg: '#d6e6ff', fg: '#1f57b8', dark: '#8dbbff' },
+  Senator: { bg: '#ffeaa0', fg: '#7a5a00', dark: '#f7cf55' },
+};
+const START = [['Emperor', 4], ['Senator', 6], ['Consul', 14], ['Senator', 24], ['Consul', 28], ['Senator', 35]];
+const FACES = [[1, 2, 3], 2, 3, 4, 5, 6];
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const roman = (f) => (Array.isArray(f) ? `${ROMAN[f[0]]}–${ROMAN[f[f.length - 1]]}` : ROMAN[f]);
+const vals = (f) => (Array.isArray(f) ? f : [f]);
+const icon = (k) => `<svg class="ic" viewBox="0 0 512 512" aria-hidden="true"><path fill="currentColor" d="${ICON_PATHS[k]}"/></svg>`;
+const hue = (k) => `--c:${HUES[k].bg};--f:${HUES[k].fg};--d:${HUES[k].dark}`;
+const tile = (k, cls = '') => `<span class="noble ${cls}" style="${hue(k)}">${icon(k)}</span>`;
+const mini = (f) => `<span class="minidie">${roman(f)}</span>`;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const owner = (sq) => ARENAS.findIndex((a) => (sq - a.start + N) % N < a.len);
+
+let mode = 'a';
+let two = true;
+let S;
+const deal = (dice) => {
+  S = { nobles: START.map(([kind, at]) => ({ kind, at })), dice, used: dice.map(() => false), moved: [], medals: 0, sel: null, die: null, val: null };
+};
+const rollDice = () => deal(Array.from({ length: two ? 2 : 1 }, () => FACES[Math.floor(Math.random() * 6)]));
+
+const finished = () => S.used.every(Boolean);
+
+function play(m) {
+  const from = $(`[data-noble="${m.noble}"]`)?.getBoundingClientRect();
+  const nb = S.nobles[m.noble];
+  const medal = REST.has(m.to) ? 1 : 0;
+  nb.at = m.to;
+  S.medals += medal;
+  m.dice.forEach((i) => { S.used[i] = true; });
+  S.moved.push(m.noble);
+  S.sel = S.die = S.val = null;
+  draw();
+  const el = $(`[data-noble="${m.noble}"]`);
+  if (from && el && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const r = el.getBoundingClientRect();
+    el.animate([{ transform: `translate(${from.left - r.left}px,${from.top - r.top}px)` }, { transform: 'none' }], { duration: 380, easing: 'ease-in-out' });
+  }
+}
+// ---------- the board ----------
+function fit(W, H, g) {
+  let best = null;
+  for (let w = 6; w <= 14; w++) {
+    const h = 20 - w;
+    const s = Math.floor(Math.min((W - (w - 1) * g) / w, (H - (h - 1) * g) / h));
+    if (!best || s > best.s || (s === best.s && w > best.w)) best = { w, h, s };
+  }
+  best.s = Math.max(24, Math.min(best.s, 130));
+  return best;
+}
+function cellAt(i, w, h) {
+  if (i < w - 1) return [0, i];
+  if (i < w + h - 2) return [i - (w - 1), w - 1];
+  if (i < 2 * w + h - 3) return [h - 1, w - 1 - (i - (w + h - 2))];
+  return [h - 1 - (i - (2 * w + h - 3)), 0];
+}
+function draw() {
+  const el = $('#ring');
+  const narrow = innerWidth < 900;
+  const box = el.getBoundingClientRect();
+  const W = narrow ? document.documentElement.clientWidth - 24 : box.width;
+  const g = narrow ? 3 : 5;
+  const { w, h, s } = fit(W, narrow ? W : box.height, g);
+  let cells = '';
+  for (let sq = 0; sq < N; sq++) {
+    const [r, c] = cellAt(sq, w, h);
+    const o = owner(sq);
+    const here = S.nobles.map((nb, i) => (nb.at === sq ? `<button class="noble" style="${hue(nb.kind)}" data-noble="${i}" title="${nb.kind}">${icon(nb.kind)}</button>` : '')).join('');
+    cells += `<div class="sq ${REST.has(sq) ? 'rest' : ''} ${o >= 0 ? 'arena' : ''}" data-sq="${sq}" style="grid-row:${r + 1};grid-column:${c + 1};${o >= 0 ? `--pc:var(--p${o})` : ''}"><span class="num">${sq}</span>${here ? `<span class="nobles">${here}</span>` : ''}</div>`;
+  }
+  const stage = `<div class="stage" style="--pc:var(--p0)">${finished() ? doneHtml() : MODES[mode].stage()}</div>`;
+  el.innerHTML = `<div class="ring" style="--s:${s}px;gap:${g}px;grid-template-columns:repeat(${w},${s}px);grid-template-rows:repeat(${h},${s}px)">${cells}${narrow ? '' : `<div class="stage-wrap" style="grid-row:2/${h};grid-column:2/${w}">${stage}</div>`}</div>${narrow ? `<div class="stage-out" style="--s:60px">${stage}</div>` : ''}`;
+  if (finished()) return;
+  MODES[mode].wire();
+}
+const CARDS = [
+  { id: 1, name: 'Tribute to Munus', steps: [7, 5, 3], cur: 0, need: ['Gladiator', 'Gladiator', 'Decoration'] },
+  { id: 7, name: 'The Last of the Samnites', steps: [11, 9, 7, 5, 2], cur: 1, need: ['Gladiator', 'Gladiator', 'Gladiator', 'Decoration'] },
+];
+const TOK = { Gladiator: '--c:#fcd4d4;--f:#b3343a;--d:#ff7b80', Decoration: '--c:#dde6bd;--f:#5c6a1c;--d:#c3d15c' };
+const drawn = (nobles) => nobles.reduce((t, nb) => t + (owner(nb.at) === 0 ? WORTH[nb.kind] : 0), 0);
+// The programs beside the dice, scored once `scores` is on.
+const cardsHtml = (scores, off = true) => `<div class="pcards">${CARDS.map((c) => `<div class="pcard ${off ? 'off' : ''}"><span class="pt"><span class="pno sm">${c.id}</span><b>${c.name}</b></span>
+  <span class="falloff">${c.steps.map((v, i) => `<span class="${i === c.cur ? 'cur' : ''}">${v}</span>`).join('')}</span>
+  <span class="mrow need">${c.need.map((a) => `<span class="tok sm" style="${TOK[a]}">${icon(a)}</span>`).join('')}</span>
+  ${scores ? `<span class="pscore" data-base="${c.steps[c.cur]}">${icon('spectators')}<span>${c.steps[c.cur] + drawn(S.nobles)}</span></span>` : ''}</div>`).join('')}</div>`;
+function doneHtml() {
+  return `<div class="prod">${cardsHtml(true, false)}</div>`;
+}
+// ---------- the choices ----------
+const free = () => S.dice.map((_, i) => i).filter((i) => !S.used[i]);
+const canJoin = () => free().length === 2;
+// The die in force, chosen or not: today's page picks the first for you.
+function active() {
+  const left = free();
+  if (S.die === 'both' && canJoin()) return 'both';
+  if (left.includes(S.die)) return S.die;
+  return MODES[mode].toggle && left.length > 1 ? null : left[0];
+}
+const valuesOf = (i) => {
+  const v = vals(S.dice[i]);
+  return MODES[mode].split && v.length > 1 ? [v.includes(S.val) ? S.val : v[0]] : v;
+};
+function distances() {
+  const die = active();
+  if (die === null) return [];
+  if (die !== 'both') return valuesOf(die);
+  return [...new Set(valuesOf(0).flatMap((a) => valuesOf(1).map((b) => a + b)))].sort((a, b) => a - b);
+}
+function choices(only) {
+  const die = active();
+  const dice = die === 'both' ? [0, 1] : [die];
+  return S.nobles.flatMap((nb, noble) => (S.moved.includes(noble) || (only !== null && only !== noble) ? []
+    : distances().map((dist) => ({ noble, dist, dice, to: (nb.at + dist) % N }))));
+}
+// Draws the faded nobles, the same way the game does.
+function ghosts(only) {
+  $$('.ghosts, .gain').forEach((e) => e.remove());
+  $$('.sq.target').forEach((e) => e.classList.remove('target'));
+  const at = {};
+  choices(only).forEach((m) => (at[m.to] ||= []).push(m));
+  for (const [sq, list] of Object.entries(at)) {
+    const cell = $(`[data-sq="${sq}"]`);
+    cell.classList.add('target');
+    const box = document.createElement('span');
+    box.className = 'ghosts';
+    list.forEach((m) => {
+      const nb = S.nobles[m.noble];
+      const b = document.createElement('button');
+      b.className = 'gmove';
+      b.title = `Move ${nb.kind} +${m.dist} to ${m.to}`;
+      b.innerHTML = `${tile(nb.kind)}${list.length > 1 || only === null ? '' : `<span class="d">+${m.dist}</span>`}`;
+      b.onclick = () => play(m);
+      if (MODES[mode].gains) {
+        const after = drawn(S.nobles.map((o, i) => (i === m.noble ? { ...o, at: m.to } : o)));
+        const diff = after - drawn(S.nobles);
+        const medal = REST.has(m.to) ? icon('medal') : '';
+        if (diff || medal) b.insertAdjacentHTML('beforeend', `<span class="gain ${diff < 0 ? 'down' : ''}">${diff ? `${diff > 0 ? '+' : '−'}${Math.abs(diff)}` : ''}${medal}</span>`);
+        const score = (v, next) => $$('.pscore').forEach((p) => { p.lastElementChild.textContent = +p.dataset.base + v; p.classList.toggle('next', next); });
+        b.onmouseenter = b.onfocus = () => score(after, after !== drawn(S.nobles));
+        b.onmouseleave = b.onblur = () => score(drawn(S.nobles), false);
+      }
+      box.append(b);
+    });
+    cell.append(box);
+  }
+}
+const shown = () => { if (!MODES[mode].quiet || S.sel !== null) ghosts(S.sel); else ghosts(-1); };
+function wireBoard() {
+  $('.ring').classList.toggle('fix', mode !== 'now');
+  shown();
+  if (active() === null) return;
+  $$('[data-noble]').forEach((e) => {
+    const n = +e.dataset.noble;
+    if (S.moved.includes(n)) return;
+    if (MODES[mode].quiet) {
+      e.classList.toggle('can', S.sel === null);
+      e.onmouseenter = () => { if (S.sel === null) ghosts(n); };
+      e.onmouseleave = shown;
+    }
+    e.onclick = () => {
+      S.sel = S.sel === n ? null : n;
+      $$('[data-noble]').forEach((x) => {
+        x.classList.toggle('sel', +x.dataset.noble === S.sel);
+        if (MODES[mode].quiet) x.classList.toggle('can', S.sel === null && !S.moved.includes(+x.dataset.noble));
+      });
+      shown();
+    };
+  });
+}
+const text = (t) => `<span class="roman ${t.length > 3 ? 'long' : ''}">${t}</span>`;
+const lit = (i) => (active() === i || active() === 'both') && !S.used[i];
+const die = (i) => `<button class="bigdie ${S.used[i] ? 'used' : ''} ${lit(i) ? 'on' : ''}" data-die="${i}" ${S.used[i] ? 'disabled' : ''}>${text(roman(S.dice[i]))}</button>`;
+const link = () => `<button class="link ${active() === 'both' ? 'on' : ''}" data-die="both" ${canJoin() ? '' : 'disabled'} title="Both dice on one noble">+</button>`;
+const today = () => S.dice.map((_, i) => (i ? link() : '') + die(i)).join('');
+const stage = (dice, cls = '') => `<div class="prod"><div class="dicepair ${cls}">${dice}</div>${cardsHtml(MODES[mode].gains)}</div>`;
+const choose = (key) => { S.die = key; S.sel = null; draw(); };
+const wireDice = () => $$('.stage [data-die]').forEach((b) => { b.onclick = () => choose(b.dataset.die === 'both' ? 'both' : +b.dataset.die); });
+const wire = () => { wireDice(); wireBoard(); };
+
+const MODES = {
+  now: {
+    tab: 'Today',
+    about: 'What is in the game now, to compare with.',
+    stage: () => stage(today()),
+    wire,
+  },
+  f: {
+    tab: 'F · Total as a third die',
+    about: 'The small + becomes a die of its own showing the total. Three equal choices: this die, that die, or both.',
+    stage() {
+      const sums = S.dice.length === 2 ? vals(S.dice[0]).flatMap((a) => vals(S.dice[1]).map((b) => a + b)) : [];
+      const lo = Math.min(...sums);
+      const hi = Math.max(...sums);
+      const total = canJoin() ? `<span class="or"></span><button class="bigdie total ${active() === 'both' ? 'on' : ''}" data-die="both"><span class="roman">${lo === hi ? ROMAN[lo] : `${ROMAN[lo]}–${ROMAN[hi]}`}</span><span class="minis">${S.dice.map(mini).join('')}</span></button>` : '';
+      const one = (i) => die(i).replace(active() === 'both' ? ' on"' : '\0', '"');
+      return stage(S.dice.map((_, i) => one(i)).join('') + total);
+    },
+    wire,
+  },
+  g: {
+    tab: 'G · Split I–III die',
+    split: true,
+    about: 'The I–III die opens into three buttons, so every noble has exactly one faded place to go instead of three. The + still joins the dice.',
+    stage() {
+      const one = (i) => (vals(S.dice[i]).length === 1 || S.used[i] ? die(i)
+        : `<span class="bigdie split ${lit(i) ? 'lift' : ''}">${vals(S.dice[i]).map((v) => `<button data-val="${v}" data-of="${i}" class="${lit(i) && valuesOf(i)[0] === v ? 'on' : ''}">${text(ROMAN[v])}</button>`).join('')}</span>`);
+      return stage(S.dice.map((_, i) => (i ? link() : '') + one(i)).join(''));
+    },
+    wire() {
+      wire();
+      $$('[data-val]').forEach((b) => { b.onclick = () => { S.val = +b.dataset.val; if (S.die !== 'both') S.die = +b.dataset.of; S.sel = null; draw(); }; });
+    },
+  },
+  h: {
+    tab: 'H · One noble at a time',
+    quiet: true,
+    about: 'Same dice, quieter board. Faded nobles appear only for the noble you point at; tap it to keep them there.',
+    stage: () => stage(today()),
+    wire,
+  },
+  i: {
+    tab: 'I · Dice on and off',
+    toggle: true,
+    about: 'No die is picked for you and there is no +. Tap a die to turn it on; tap the other as well and they snap together for one noble. Tap again to turn one off.',
+    stage: () => stage(S.dice.map((_, i) => die(i)).join(''), active() === 'both' ? 'joined' : active() === null ? 'apart waiting' : 'apart'),
+    wire() {
+      $$('.stage [data-die]').forEach((b) => {
+        const i = +b.dataset.die;
+        b.onclick = () => {
+          const now = active();
+          if (!canJoin()) return;
+          choose(now === null ? i : now === 'both' ? 1 - i : now === i ? null : 'both');
+        };
+      });
+      wireBoard();
+    },
+  },
+  j: {
+    tab: 'J · Show the gain',
+    gains: true,
+    about: 'Same dice, but each faded noble says what it is worth: spectators in or out of your arena, or a medal. Pointing at one updates your program scores.',
+    stage: () => stage(today()),
+    wire,
+  },
+};
+
+function show(m) {
+  mode = m;
+  $('#tabs').innerHTML = Object.entries(MODES).map(([k, v]) => `<button role="tab" aria-selected="${k === m}" data-mode="${k}">${v.tab}</button>`).join('');
+  $$('[data-mode]').forEach((b) => { b.onclick = () => { history.replaceState(null, '', `#${b.dataset.mode}`); deal(S.dice); show(b.dataset.mode); }; });
+  $('#about').textContent = MODES[m].about;
+  $('#count').textContent = two ? 'Try one die' : 'Try two dice';
+  draw();
+}
+$('#again').onclick = () => { rollDice(); draw(); };
+$('#count').onclick = () => { two = !two; deal(two ? [5, [1, 2, 3]] : [4]); show(mode); };
+addEventListener('resize', draw);
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if (MODES[h] && h !== mode) { deal(S.dice); show(h); } });
+deal([5, [1, 2, 3]]);
+show(MODES[location.hash.slice(1)] ? location.hash.slice(1) : 'now');
+}
+</script>
+</body>
+</html>
