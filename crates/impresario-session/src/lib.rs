@@ -758,6 +758,7 @@ impl Api {
         for luck in from..from.saturating_add(games.min(MAX_ODDS_GAMES)) {
             let mut game = game.with_new_luck(luck);
             let mut bots = make_bots(self.bots, &vec![kind; n], luck.wrapping_mul(31));
+            bots.iter_mut().flatten().for_each(|b| b.play_fast());
             while let Some(p) = game.current_player() {
                 let bot = bots[p.0].as_mut().ok_or_else(|| err(500, "no bot"))?;
                 let action = bot.choose_action(&game, &game.legal_actions());

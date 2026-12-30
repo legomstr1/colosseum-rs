@@ -48,7 +48,7 @@ const KINDS: &[SeatKind] = &[SeatKind::Human, SeatKind::LiveInput];
 fn make_bot(kind: SeatKind, bot_seed: u64) -> Option<Bot> {
     match kind {
         SeatKind::Human => None,
-        SeatKind::LiveInput => Some(Box::new(impresario_bot_live_input::LiveInputAgent::new(
+        SeatKind::LiveInput => Some(Box::new(impresario_bot_live_input::LiveInputAgent::looking_ahead(
             bot_seed,
         ))),
     }

@@ -13,11 +13,13 @@
 //! - Planning numbers re-tuned by sweeps; the biggest change is expecting
 //!   far fewer gaps to be filled later (`fill_per_round` 2.0 -> 0.4).
 
+use crate::lookahead::second_thoughts;
 use crate::params::Params;
 use impresario_engine::rng::Rng;
 use impresario_engine::{Action, Asset, Assets, DieFace, EventDef, Game, Phase, PlayerId, Side, TradeTerms};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 
 pub(crate) fn last_round(game: &Game) -> bool {
     game.round() >= game.rules().num_rounds
@@ -93,7 +95,13 @@ pub(crate) struct Ctx<'p> {
     committed: bool,
     owned: Option<u8>,
     for_sale: Vec<(u8, f64)>,
+    /// What each event in `for_sale` is worth with the hands looked at last.
+    /// Weighing a trade asks for the same few again and again.
+    worths: RefCell<VecDeque<(Assets, Rc<[f64]>)>>,
 }
+
+/// How many hands `Ctx::worths` keeps.
+const WORTHS_KEPT: usize = 4;
 
 impl<'p> Ctx<'p> {
     pub(crate) fn new(p: &'p Params, game: &Game, me: PlayerId) -> Ctx<'p> {
@@ -163,7 +171,7 @@ impl<'p> Ctx<'p> {
         let spare_weight = if last_trades { p.final_spare_weight } else { p.spare_weight };
         let owned = owned_top(game, me, &tops);
         let for_sale = available.iter().copied().filter(|(id, _)| game.programs_for_sale().contains(id)).collect();
-        Ctx { p, me, tops, w, pool, rival_need, rounds_left, spare_weight, committed: game.round() >= p.commit_round, owned, for_sale }
+        Ctx { p, me, tops, w, pool, rival_need, rounds_left, spare_weight, committed: game.round() >= p.commit_round, owned, for_sale, worths: RefCell::default() }
     }
 
     /// The same for a player answering an offer.
@@ -178,6 +186,19 @@ impl<'p> Ctx<'p> {
 
     fn expected_points(&self, def: &EventDef, assets: &Assets) -> f64 {
         self.points_with_fill(def, assets, self.p.fill_per_round * self.rounds_left)
+    }
+
+    /// `expected_points` times the chance to get it, for each event `for_sale`.
+    fn worths(&self, game: &Game, assets: &Assets) -> Rc<[f64]> {
+        let mut known = self.worths.borrow_mut();
+        if let Some((_, worths)) = known.iter().find(|(hand, _)| hand == assets) {
+            return worths.clone();
+        }
+        let worth = |&(id, avail): &(u8, f64)| game.config().event(id).map_or(f64::NEG_INFINITY, |d| self.expected_points(d, assets) * avail);
+        let worths: Rc<[f64]> = self.for_sale.iter().map(worth).collect();
+        known.truncate(WORTHS_KEPT - 1);
+        known.push_front((assets.clone(), worths.clone()));
+        worths
     }
 
     /// The event's points if at most `most` of its gaps get filled later.
@@ -208,7 +229,8 @@ impl<'p> Ctx<'p> {
         let mut events: Vec<(f64, &EventDef)> = self
             .for_sale
             .iter()
-            .filter_map(|&(id, avail)| game.config().event(id).map(|d| (self.expected_points(d, assets) * avail, d)))
+            .zip(self.worths(game, assets).iter())
+            .filter_map(|(&(id, _), &worth)| game.config().event(id).map(|d| (worth, d)))
             .collect();
         let best = events.iter().map(|e| e.0).fold(f64::NEG_INFINITY, f64::max);
         for e in &mut events {
@@ -239,8 +261,8 @@ impl<'p> Ctx<'p> {
         }
         self.for_sale
             .iter()
-            .filter_map(|&(id, avail)| game.config().event(id).map(|d| (d, avail)))
-            .map(|(d, avail)| (self.expected_points(d, assets) * avail, d.id))
+            .zip(self.worths(game, assets).iter())
+            .map(|(&(id, _), &worth)| (worth, id))
             .max_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, id)| id)
     }
@@ -584,7 +606,7 @@ fn dice_outlook(game: &Game, who: PlayerId) -> (f64, f64) {
 /// round, when spares can't become points. A swap that gains nothing only
 /// helps the proposer.
 fn worth_accepting(p: &Params, game: &Game, gain: f64, money: bool, fair: bool) -> bool {
-    gain >= least_gain(p, game, money) || (!money && fair && !last_round(game) && gain > 0.0)
+    gain >= least_gain(p, game, money) || (p.fair_swaps && !money && fair && !last_round(game) && gain > 0.0)
 }
 
 /// The offers made this trading turn that were refused.
@@ -655,6 +677,10 @@ impl Core {
             pending: None,
             countered: HashSet::new(),
         }
+    }
+
+    pub fn stop_looking_ahead(&mut self) {
+        self.p.lookahead_games = 0;
     }
 
     pub fn params(&self) -> &Params {
@@ -1310,7 +1336,16 @@ impl Core {
             Phase::Closing(_) => self.close(game, me, legal),
             Phase::GameOver => legal[0].clone(),
         };
-        if legal.contains(&a) || game.is_legal(&a) { a } else { legal[legal.len() - 1].clone() }
+        let a = if legal.contains(&a) || game.is_legal(&a) { a } else { legal[legal.len() - 1].clone() };
+        if self.p.lookahead_games == 0 {
+            return a;
+        }
+        let luck = self.rng.next_u64();
+        let better = second_thoughts(&self.p, game, me, legal, a.clone(), luck);
+        if better != a && matches!(a, Action::ProposeTrade { .. } | Action::CounterTrade { .. }) {
+            self.pending = None; // that offer was never made
+        }
+        better
     }
 }
 

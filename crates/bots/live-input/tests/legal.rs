@@ -21,6 +21,26 @@ fn core_plays_legal_games() {
     }
 }
 
+/// Looking ahead keeps to legal moves too, and leaves the choice to luck it
+/// made up, not the game's own: the same bot in the same place agrees with
+/// itself.
+#[test]
+fn looking_ahead_plays_legal_games() {
+    let config = Arc::new(GameConfig::embedded());
+    let p = Params { lookahead_games: 4, ..Params::default() };
+    let play = |n: usize| {
+        let mut game = Game::new(config.clone(), n, 40 + n as u64).unwrap();
+        let mut agents: Vec<Box<dyn Agent>> =
+            (0..n).map(|i| Box::new(CoreAgent::with_params(i as u64, p.clone())) as Box<dyn Agent>).collect();
+        play_out(&mut game, &mut agents);
+        assert!(game.is_over());
+        game
+    };
+    for n in 3..=5 {
+        assert_eq!(play(n).history(), play(n).history());
+    }
+}
+
 #[test]
 fn overrides_parse() {
     let p = Params::default().with_overrides("fill_per_round=0.8,plan=TEPE,money_trades=false,price_ladder=3/6").unwrap();

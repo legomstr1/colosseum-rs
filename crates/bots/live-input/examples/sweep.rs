@@ -5,8 +5,12 @@
 //!     --games 4000 --sizes 4 --field core --seats 1 \
 //!     --variants "core;core{plan=TEPE}"
 //!
-//! Agent spec: `core{k=v,...}`, live-input with param overrides. `--field` is
+//! Agent spec: `core{k=v,...}`, live-input with param overrides, or `person`,
+//! a stand-in for people (`people/mod.rs`). `--field` is
 //! a list of specs separated by `|`; opponents are drawn from it per seat.
+
+#[path = "people/mod.rs"]
+mod people;
 
 use impresario_bot_live_input::{CoreAgent, Params};
 use impresario_engine::agent::Agent;
@@ -29,6 +33,7 @@ fn make(spec: &str, seed: u64) -> Box<dyn Agent> {
             let p = Params::default().with_overrides(over).unwrap_or_else(|e| panic!("{spec}: {e}"));
             Box::new(CoreAgent::with_params(seed, p))
         }
+        "person" => Box::new(people::Person::new(seed)),
         _ => panic!("unknown agent {spec}"),
     }
 }

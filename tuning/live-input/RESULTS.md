@@ -434,3 +434,39 @@ Tried and rejected, 4000 to 8000 games each:
 
 The bot still opens the batches the report faulted (moves 9, 60, 64, 164, 169): its
 own gain and a rival's need don't explain why the others were better.
+
+## Playing the choices out (two online games, 2026-12-30)
+
+The analyzer found the bots' worst moves by playing the alternatives out, so the
+bot now does the same (`lookahead.rs`). From round 3 (`lookahead_from`), before
+bidding or passing, opening a market, answering or making an offer, or buying the
+final event, it finishes 16 games per choice (`lookahead_games`) with new luck and
+the plain bot in every seat. It changes its mind only for a choice that does better
+by 1.5 standard errors (`lookahead_margin`). It is off in `Params::default()`, which
+the sweeps and the replay's win chances use; `LiveInputAgent::looking_ahead` turns it
+on for seats in the browser.
+
+Against the plain bot in the same seat, 1200 games per field, seeds not used before,
+3 to 5 players:
+
+| Field | Plain | Looking ahead | Gain |
+|---|---|---|---|
+| `core` | 26.3% | 31.2% | +4.83 (se 1.10) |
+| `person`, `person`, `core` | 33.3% | 40.8% | +7.42 (se 1.19) |
+
+`person` (`examples/people/mod.rs`) stands in for people: the bot with its own
+tastes, pickier about trades, that sometimes bids or passes on a whim. It accepts,
+offers and bids about as often as people did in 16 archived games
+(`examples/archive.rs --rates`), but opens the bot's own choice of market far more
+often than they did, so its field is indirect evidence. The old search bot (above)
+lost to opponents unlike its playouts; this field is the check against that.
+
+A decision takes about 57 ms in WebAssembly (90% under 109 ms, at most 301 ms).
+
+Tried and rejected: spreading the guess at a rival's final event over all the events
+it could still go for foresaw people's events better, but won no more games in 6000
+against either field (-0.32 to +0.17, se about 0.5).
+
+Known gaps: the games played out have no trading, to save time, so the bot still
+makes two round 4 auction mistakes that only show when trading is played out. It also
+doesn't look ahead in rounds 1 and 2.

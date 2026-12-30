@@ -9,6 +9,9 @@ pub trait Agent {
     fn name(&self) -> String;
     /// Picks one of `legal` (never empty) for the current player.
     fn choose_action(&mut self, game: &Game, legal: &[Action]) -> Action;
+    /// From now on, play quickly rather than as well as possible: many whole
+    /// games are being played.
+    fn play_fast(&mut self) {}
 }
 
 /// Plays a game to the end with one agent per seat.

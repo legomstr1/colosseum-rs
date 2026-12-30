@@ -194,6 +194,10 @@ enum Step {
     EndRound,
 }
 
+/// The moves `with_new_luck` keeps: more than one trading turn's worth, which
+/// is as far back as players look.
+const RECENT_MOVES: usize = 80;
+
 impl Game {
     pub fn new(config: Arc<GameConfig>, num_players: usize, seed: u64) -> Result<Self, ConfigError> {
         let r = &config.rules;
@@ -315,12 +319,14 @@ impl Game {
 
     /// This game with its unseen luck drawn again from `seed`: the order of
     /// the tokens still to come and the dice. Playing many of these out shows
-    /// what a position is worth. Its history no longer replays from its seed.
+    /// what a position is worth. Its history no longer replays from its seed,
+    /// and only goes back `RECENT_MOVES`, so that copies stay cheap.
     pub fn with_new_luck(&self, seed: u64) -> Self {
         let mut game = self.clone();
         game.rng = Rng::new(seed);
         game.rng.shuffle(&mut game.green_pool);
         game.rng.shuffle(&mut game.bag);
+        game.history.drain(..game.history.len().saturating_sub(RECENT_MOVES));
         game
     }
 

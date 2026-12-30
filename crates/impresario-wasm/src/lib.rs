@@ -12,8 +12,7 @@ use wasm_bindgen::prelude::*;
 
 fn make_bot(kind: SeatKind, seed: u64) -> Option<Bot> {
     match kind {
-        // Default config: no search, one thread.
-        SeatKind::LiveInput => Some(Box::new(impresario_bot_live_input::LiveInputAgent::new(
+        SeatKind::LiveInput => Some(Box::new(impresario_bot_live_input::LiveInputAgent::looking_ahead(
             seed,
         ))),
         _ => None,

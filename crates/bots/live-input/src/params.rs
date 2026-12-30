@@ -120,7 +120,9 @@ pub struct Params {
     pub final_star_weight: f64,
     /// Accept offers worth at least this much to us.
     pub accept_gain: f64,
-    /// The same in the final round, where a point is a point.
+    /// Before the final round, accept any even swap of tokens that gains.
+    pub fair_swaps: bool,
+    /// `accept_gain` in the final round, where a point is a point.
     pub final_accept_gain: f64,
     /// Trade money as well as tokens.
     pub money_trades: bool,
@@ -152,6 +154,22 @@ pub struct Params {
     pub coin_margin: f64,
     /// Value of a coin in the final round after investing (bids only).
     pub coin_final: f64,
+
+    // ---------------------------------------------------------- lookahead
+    /// Finished games played out per choice when looking ahead (0 = never;
+    /// `LiveInputAgent::looking_ahead` turns it on).
+    pub lookahead_games: usize,
+    /// First round to look ahead in.
+    pub lookahead_from: u32,
+    /// Decisions to look ahead for: b = bid or pass, o = which market to open,
+    /// a = answers to offers, p = whether to make an offer, e = final event.
+    pub lookahead_kinds: String,
+    /// Another choice must do better by this many standard errors.
+    pub lookahead_margin: f64,
+    /// Swaps and money offers per trading turn in those games, to save time.
+    pub lookahead_offers: usize,
+    /// What a point of lead counts for, against 1 for a win.
+    pub lookahead_lead: f64,
 
     // ---------------------------------------------------------- producing
     /// Dice: weight of a medal against one spectator now (100 = medals
@@ -227,6 +245,7 @@ impl Default for Params {
             star_weight: 0.5,
             final_star_weight: 1.0,
             accept_gain: 1.0,
+            fair_swaps: true,
             final_accept_gain: 0.5,
             money_trades: true,
             price_ladder: vec![2, 4, 6, 9, 12, 15],
@@ -241,6 +260,12 @@ impl Default for Params {
             coin_rich: 0.08,
             coin_margin: 12.0,
             coin_final: 0.03,
+            lookahead_games: 0,
+            lookahead_from: 3,
+            lookahead_kinds: "boape".into(),
+            lookahead_margin: 1.5,
+            lookahead_offers: 0,
+            lookahead_lead: 0.03,
             dice_medal_weight: 100.0,
             dice_rival_weight: 0.005,
             dice_after_show: true,
