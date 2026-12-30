@@ -29,6 +29,9 @@ pub struct Params {
     /// L = Emperor's loge, T = season ticket, E = expansion, P = a program
     /// that beats what we can produce (skipped when none does).
     pub plan: String,
+    /// Coins an extra season ticket must leave for this round's market: the
+    /// show that would pay for it comes only after the market.
+    pub ticket_keep: u32,
     /// Buy a program out of plan order when it beats our best producible
     /// event by at least this many points (0 = never).
     pub mid_buy_gain: f64,
@@ -210,6 +213,7 @@ impl Default for Params {
             fill_per_round: 0.4,
             rival_take: 0.4,
             plan: "LTEE".into(),
+            ticket_keep: 8,
             mid_buy_gain: 0.0,
             mid_buy_last_round: 3,
             mid_buy_slack: 0.0,

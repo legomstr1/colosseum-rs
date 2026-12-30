@@ -470,3 +470,20 @@ against either field (-0.32 to +0.17, se about 0.5).
 Known gaps: the games played out have no trading, to save time, so the bot still
 makes two round 4 auction mistakes that only show when trading is played out. It also
 doesn't look ahead in rounds 1 and 2.
+
+## Extra season tickets and buying order (2026-12-30)
+
+In an online game a bot with 13 coins played its SpecialEvent token for a second
+season ticket, then had to cash its only medal to open a market the same round. Its
+spare coins included the round's show, which pays only after the markets. An extra
+ticket must now leave `ticket_keep` coins. 4000 games per field, the plain bot:
+
+| `ticket_keep` | `core` | `person`, `person`, `core` |
+|---|---|---|
+| **8** | +0.33 (se 0.13) | +0.45 (se 0.13) |
+| 10 | +0.30 (se 0.15) | +0.25 (se 0.15) |
+| 13 | +0.05 (se 0.18) | +0.10 (se 0.18) |
+| 18 | -0.07 (se 0.20) | -0.05 (se 0.21) |
+
+Other fixed buying orders are worse than `LTEE`, 4000 games per field: `TLEE` -2.57
+and -3.50, `LETE` -1.30 and -3.72, `TELE` -7.20 and -9.18 (se 0.7 to 0.9).

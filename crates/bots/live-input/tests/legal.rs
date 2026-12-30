@@ -3,7 +3,7 @@
 
 use impresario_bot_live_input::{CoreAgent, Params};
 use impresario_engine::agent::{Agent, play_out};
-use impresario_engine::{Game, GameConfig};
+use impresario_engine::{Action, Game, GameConfig};
 use std::sync::Arc;
 
 #[test]
@@ -39,6 +39,28 @@ fn looking_ahead_plays_legal_games() {
     for n in 3..=5 {
         assert_eq!(play(n).history(), play(n).history());
     }
+}
+
+/// The bot used to spend its SpecialEvent token and last coins on an extra
+/// season ticket, then cash a medal to open a market the same round.
+#[test]
+fn an_extra_ticket_leaves_money_for_a_market() {
+    let config = Arc::new(GameConfig::embedded());
+    let mut played = 0;
+    for seed in 0..20 {
+        let mut game = Game::new(config.clone(), 4, seed).unwrap();
+        let mut agents: Vec<_> = (0..4).map(CoreAgent::new).collect();
+        while let Some(p) = game.current_player() {
+            let action = agents[p.0].choose_action(&game, &game.legal_actions());
+            if action == Action::PlaySpecialEvent {
+                played += 1;
+                let left = game.player(p).coins - game.rules().investing.season_ticket_cost;
+                assert!(left >= game.rules().acquiring.minimum_opening_bid, "seed {seed}: {left} coins left");
+            }
+            game.apply(action).unwrap();
+        }
+    }
+    assert!(played > 0);
 }
 
 #[test]

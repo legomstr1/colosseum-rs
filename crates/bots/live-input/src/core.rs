@@ -695,6 +695,7 @@ impl Core {
         let pl = game.player(me);
         let have_top = owned_top(game, me, &ctx.tops).is_some();
         let ticket_cost = game.rules().investing.season_ticket_cost as i64;
+        let spare_ticket = slack(&ctx, game) >= ticket_cost && pl.coins as i64 >= ticket_cost + p.ticket_keep as i64;
 
         if self.se_ticket && remaining > 0 && legal.contains(&Action::BuySeasonTicket) {
             self.se_ticket = false;
@@ -702,7 +703,7 @@ impl Core {
         }
         self.se_ticket = false;
         if remaining == 0 {
-            let rich = slack(&ctx, game) >= ticket_cost && (have_top || !last_round(game));
+            let rich = spare_ticket && (have_top || !last_round(game));
             if rich && legal.contains(&Action::PlaySpecialEvent) && game.supply().season_tickets > 0 {
                 self.se_ticket = true;
                 return Action::PlaySpecialEvent;
@@ -714,7 +715,7 @@ impl Core {
             if !have_top && let Some(a) = self.buy_final_event(&ctx, game, me, legal) {
                 return a;
             }
-            if legal.contains(&Action::BuySeasonTicket) && slack(&ctx, game) >= ticket_cost {
+            if legal.contains(&Action::BuySeasonTicket) && spare_ticket {
                 return Action::BuySeasonTicket;
             }
             return Action::EndInvesting;
@@ -770,7 +771,7 @@ impl Core {
                 _ => {}
             }
         }
-        if legal.contains(&Action::BuySeasonTicket) && slack(&ctx, game) >= ticket_cost {
+        if legal.contains(&Action::BuySeasonTicket) && spare_ticket {
             return Action::BuySeasonTicket;
         }
         Action::EndInvesting
