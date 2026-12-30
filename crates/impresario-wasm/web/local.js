@@ -14,6 +14,34 @@ function stored(id) {
   try { return JSON.parse(localStorage.getItem(KEY(id))); } catch { return null; }
 }
 
+// Background workers that play games out for the replay's win chances. Each
+// answers one request at a time.
+function oddsPool(saved) {
+  const lanes = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1));
+  // Every seat a person: the worker must not play on from the saved moves.
+  const game = { ...saved, seats: saved.seats.map(() => 'human'), id: 'odds' };
+  const workers = Array.from({ length: lanes }, () => {
+    const worker = new Worker(new URL('./odds-worker.js', import.meta.url), { type: 'module' });
+    const ask = (method, path, body) => new Promise((resolve, reject) => {
+      worker.onmessage = (e) => (e.data.status === 200 ? resolve(e.data.json) : reject(new Error(e.data.json.error)));
+      worker.onerror = () => reject(new Error('The odds worker failed'));
+      worker.postMessage({ method, path, body });
+    });
+    // One request after another, so an answer can't be taken for another's.
+    let last = ask('POST', '/api/games/load', game);
+    const run = (step, from, games) => {
+      last = last.then(() => ask('GET', `/api/games/odds/odds?step=${step}&from=${from}&games=${games}`));
+      return last;
+    };
+    return { worker, run };
+  });
+  return {
+    lanes,
+    run: (lane, step, from, games) => workers[lane].run(step, from, games),
+    close: () => workers.forEach((w) => w.worker.terminate()),
+  };
+}
+
 export async function start() {
   await init();
   const local = new Local();
@@ -24,6 +52,7 @@ export async function start() {
   // Served by the Worker (crates/impresario-worker), which can host online
   // games. On another static server the button just reports an error.
   window.impresarioCanHost = true;
+  window.impresarioOdds = oddsPool;
   const code = new URLSearchParams(location.search).get('g');
   if (code) {
     const { startOnline } = await import('./online.js');

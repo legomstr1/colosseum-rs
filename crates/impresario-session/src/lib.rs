@@ -478,6 +478,9 @@ struct RecoverGame {
     log: Vec<String>,
 }
 
+/// The most finishes one odds request plays, so it can't tie up the server.
+const MAX_ODDS_GAMES: u64 = 64;
+
 /// An API error: an HTTP status and a message.
 pub type ApiError = (u16, String);
 type ApiResult = Result<Value, ApiError>;
@@ -550,6 +553,16 @@ impl Api {
                 match step {
                     Some(step) => self.step(id, step),
                     None => Err(err(400, "missing ?step=N")),
+                }
+            }
+            ("GET", ["api", "games", id, "odds"]) => {
+                let number = |name: &str| {
+                    let value = query.split('&').find_map(|kv| kv.strip_prefix(name)?.strip_prefix('='));
+                    value.and_then(|v| v.parse::<u64>().ok())
+                };
+                match (number("step"), number("from"), number("games")) {
+                    (Some(step), Some(from), Some(games)) => self.odds(id, step as usize, from, games),
+                    _ => Err(err(400, "missing ?step=N&from=N&games=N")),
                 }
             }
             _ => Err(err(404, "no such endpoint")),
@@ -694,7 +707,7 @@ impl Api {
                 next = Some((who, text));
             }
             let before = (g.round(), phase_label(g.phase()));
-            let events = g.apply(a.clone()).map_err(|e| err(500, e.to_string()))?;
+            let events = g.apply_saved(a.clone()).map_err(|e| err(500, e.to_string()))?;
             if i < step {
                 for e in &events {
                     log.push(event_entry(log.len(), g.round(), e));
@@ -728,6 +741,33 @@ impl Api {
         json(view_with(id, &session, Some(info)))
     }
 
+    /// How often each player wins from the position after `step` actions, with
+    /// a bot in every seat and the unseen luck drawn again. Plays `games`
+    /// finishes, numbered from `from`: the page asks for a few at a time and
+    /// adds them up. A number always gives the same luck, so two positions
+    /// can be compared.
+    fn odds(&self, id: &str, step: usize, from: u64, games: u64) -> ApiResult {
+        let s = self.session(id)?;
+        let n = s.seats.len();
+        let kind = self.kinds.iter().copied().find(|k| *k != SeatKind::Human);
+        let kind = kind.ok_or_else(|| err(409, "no bot to play the game out"))?;
+        let history = s.game.history();
+        let at = &history[..step.min(history.len())];
+        let game = Game::replay(self.config.clone(), n, s.game.seed(), at).map_err(|e| err(500, e))?;
+        let mut wins = vec![0u32; n];
+        for luck in from..from.saturating_add(games.min(MAX_ODDS_GAMES)) {
+            let mut game = game.with_new_luck(luck);
+            let mut bots = make_bots(self.bots, &vec![kind; n], luck.wrapping_mul(31));
+            while let Some(p) = game.current_player() {
+                let bot = bots[p.0].as_mut().ok_or_else(|| err(500, "no bot"))?;
+                let action = bot.choose_action(&game, &game.legal_actions());
+                game.apply(action).map_err(|e| err(500, e.to_string()))?;
+            }
+            wins[game.ranking()[0].0] += 1;
+        }
+        json(serde_json::json!({ "wins": wins }))
+    }
+
     /// Takes back the last human action and everything after it.
     fn undo(&mut self, id: &str) -> ApiResult {
         let config = self.config.clone();
@@ -744,7 +784,7 @@ impl Api {
             {
                 last_human = Some(i);
             }
-            g.apply(a.clone()).expect("history replays");
+            g.apply_saved(a.clone()).expect("history replays");
         }
         let Some(cut) = last_human else {
             return Err(err(409, "nothing to undo"));
@@ -949,5 +989,23 @@ mod tests {
                 assert_eq!(Value::from(b.total()), p["best_score"]);
             }
         }
+    }
+
+    /// Games from before a rule changed can still be stepped through and undone.
+    #[test]
+    fn old_games_replay_and_undo() {
+        let save = include_str!("../../bots/live-input/tests/fixtures/online_game_1.json");
+        let mut save: Value = serde_json::from_str(save).unwrap();
+        let seats = save["seats"].as_array().unwrap().len();
+        save["seats"] = serde_json::json!(vec!["human"; seats]);
+        let mut api = Api::new(GameConfig::embedded(), vec![SeatKind::Human], |_, _| None, || 7);
+        let (status, body) = api.route("POST", "/api/games/load", &save.to_string());
+        assert_eq!(status, 200, "{body}");
+        let v: Value = serde_json::from_str(&body).unwrap();
+        let id = v["id"].as_str().unwrap();
+        let (status, body) = api.route("GET", &format!("/api/games/{id}/step?step=100"), "");
+        assert_eq!(status, 200, "{body}");
+        let (status, body) = api.route("POST", &format!("/api/games/{id}/undo"), "");
+        assert_eq!(status, 200, "{body}");
     }
 }

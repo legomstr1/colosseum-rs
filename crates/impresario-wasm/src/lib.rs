@@ -253,4 +253,30 @@ mod tests {
         );
         assert_eq!(status, 400);
     }
+
+    /// The replay's win chances: batches add up to one bigger request, and a
+    /// finished game belongs to its winner.
+    #[test]
+    fn odds_count_every_finish_once() {
+        let kinds = vec![SeatKind::Human, SeatKind::LiveInput];
+        let mut api = Api::new(GameConfig::embedded(), kinds, make_bot, || 7);
+        let seats = r#"{"seats":["live-input","live-input","live-input"],"seed":3}"#;
+        let get = |(status, body): (u16, String)| -> serde_json::Value {
+            assert_eq!(status, 200, "{body}");
+            serde_json::from_str(&body).unwrap()
+        };
+        let game = get(api.route("POST", "/api/games", seats));
+        let (id, total) = (game["id"].as_str().unwrap(), game["history_len"].as_u64().unwrap());
+        let winner = game["ranking"][0].as_u64().unwrap() as usize;
+        let mut odds = |step: u64, from: u64, games: u64| -> Vec<u64> {
+            let path = format!("/api/games/{id}/odds?step={step}&from={from}&games={games}");
+            let wins = get(api.route("GET", &path, ""))["wins"].clone();
+            serde_json::from_value(wins).unwrap()
+        };
+        let late = total * 3 / 4;
+        let (a, b, both) = (odds(late, 0, 3), odds(late, 3, 3), odds(late, 0, 6));
+        assert_eq!(both.iter().sum::<u64>(), 6);
+        assert_eq!(a.iter().zip(&b).map(|(x, y)| x + y).collect::<Vec<_>>(), both);
+        assert_eq!(odds(total, 0, 5)[winner], 5);
+    }
 }

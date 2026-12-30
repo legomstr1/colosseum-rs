@@ -55,6 +55,7 @@ let showLog = false;
 let showSupply = false; // the panel under the Supply button; stays open while playing
 let logSeen = 0; // log entries before this index have been seen in the drawer
 let ringObserver = null;
+let odds = null; // the replay's win chances (see startOdds)
 let replaySeq = 0; // discards step views that arrive after a newer request
 // Move-by-move playback of what the server just applied (see playTrail).
 const SPEEDS = { slow: 1800, normal: 1050, fast: 520, off: 0 };
@@ -805,6 +806,7 @@ async function loadSaveFile(file) {
 }
 
 async function openLoaded(saved) {
+  closeOdds();
   replaySeq++;
   stopPlayback();
   lastMoves = {};
@@ -831,6 +833,9 @@ async function undo() {
 }
 
 async function enterReplay() {
+  closeOdds();
+  // In an online game still being played they would be advice.
+  if (!view.online || view.game_over) odds = { seen: new Map(), shown: null, pool: null };
   // Start one move back from now, so the first thing on screen is a change.
   await gotoStep(Math.max(0, view.history_len - 1));
 }
@@ -847,12 +852,91 @@ async function gotoStep(step) {
     showPrograms = false;
     logSeen = view.log.length;
     render();
+    startOdds(seq);
   } catch (e) {
     toast(e.message);
   }
 }
 
+// ---------- the replay's win chances ----------
+// The strip under the replay bar: how often each player wins when bots play
+// the position out with new luck. It sharpens as finishes come in, a few at a
+// time, until there are ODDS_GAMES or the replay moves on.
+const ODDS_GAMES = 400;
+const ODDS_BATCH = 4;
+const ODDS_FIRST = 16; // finishes before the strip moves: fewer would jump about
+
+function closeOdds() {
+  odds?.pool?.then((p) => p.close()).catch(() => {});
+  odds = null;
+}
+
+// The web build plays in background workers; the local server plays for the page.
+async function openOddsPool(id) {
+  if (window.impresarioOdds) return window.impresarioOdds(await api(`/api/games/${id}/save`));
+  const run = (lane, step, from, games) => api(`/api/games/${id}/odds?step=${step}&from=${from}&games=${games}`);
+  return { lanes: 1, run, close: () => {} };
+}
+
+async function startOdds(seq) {
+  const o = odds;
+  if (!o) return;
+  const step = view.replay.step;
+  if (view.game_over) {
+    showOdds(view.players.map((_, i) => (i === view.ranking[0] ? 1 : 0)));
+    return;
+  }
+  if (!o.seen.has(step)) o.seen.set(step, { wins: view.players.map(() => 0), games: 0, next: 0 });
+  const tally = o.seen.get(step);
+  const current = () => o === odds && seq === replaySeq;
+  const show = () => { if (current() && tally.games >= ODDS_FIRST) showOdds(tally.wins.map((w) => w / tally.games)); };
+  show();
+  try {
+    o.pool ??= openOddsPool(view.id);
+    const pool = await o.pool;
+    await Promise.all(Array.from({ length: pool.lanes }, async (_, lane) => {
+      while (current() && tally.next < ODDS_GAMES) {
+        const from = tally.next;
+        tally.next += ODDS_BATCH;
+        const { wins } = await pool.run(lane, step, from, ODDS_BATCH);
+        wins.forEach((w, i) => { tally.wins[i] += w; });
+        tally.games += ODDS_BATCH;
+        show();
+      }
+    }));
+  } catch (e) {
+    if (o !== odds) return;
+    closeOdds();
+    document.getElementById('odds')?.remove();
+    toast(`Win chances aren't available: ${e.message}`);
+  }
+}
+
+function showOdds(share) {
+  odds.shown = share;
+  const strip = document.getElementById('odds');
+  if (!strip) return;
+  strip.setAttribute('aria-label', oddsLabel(share));
+  share.forEach((s, i) => {
+    const el = strip.children[i];
+    el.style.width = `${100 * s}%`;
+    el.title = `${pName(i)} ${percent(s)}`;
+    el.textContent = s >= 0.07 ? percent(s) : '';
+  });
+}
+
+const percent = (s) => `${Math.round(100 * s)}%`;
+const oddsLabel = (share) => `Win chances: ${share.map((s, i) => `${pName(i)} ${percent(s)}`).join(', ')}`;
+
+function oddsStrip() {
+  if (!odds) return '';
+  const share = odds.shown || view.players.map(() => 0);
+  const parts = share.map((s, i) => `<span style="--pc:${pColor(i)};width:${100 * s}%" title="${esc(pName(i))} ${percent(s)}">${s >= 0.07 ? percent(s) : ''}</span>`);
+  return `<div class="odds" id="odds" role="img" aria-label="${esc(odds.shown ? oddsLabel(share) : 'Win chances')}">${parts.join('')}</div>`;
+}
+
 async function exitReplay() {
+  closeOdds();
   replaySeq++;
   stopPlayback();
   try {
@@ -903,6 +987,7 @@ function replayBar() {
     ${b('Play from here', 'Start a new game from this position (the original is kept)', playFromHere, r.step < r.total)}
     <button class="btn small primary" data-h="${on(exitReplay)}" title="Back to the live game (Esc)">Back to game</button>
     <div class="ract">${move(r.last, 'Last:')}${r.last && r.next ? '<span class="spacer"></span>' : ''}${move(r.next, 'Next:')}</div>
+    ${oddsStrip()}
   </div>`;
 }
 // The two shops open at any time, whoever's turn it is.
@@ -1552,6 +1637,7 @@ function logDrawer() {
 function newGame() {
   if (window.impresarioOnline) { leaveOnline(); return; }
   replaySeq++;
+  closeOdds();
   stopPlayback();
   showSupply = false;
   lastMoves = {};
