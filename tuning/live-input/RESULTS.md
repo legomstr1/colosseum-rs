@@ -468,8 +468,7 @@ it could still go for foresaw people's events better, but won no more games in 6
 against either field (-0.32 to +0.17, se about 0.5).
 
 Known gaps: the games played out have no trading, to save time, so the bot still
-makes two round 4 auction mistakes that only show when trading is played out. It also
-doesn't look ahead in rounds 1 and 2.
+makes two round 4 auction mistakes that only show when trading is played out.
 
 ## Extra season tickets and buying order (2026-12-30)
 
@@ -496,3 +495,16 @@ medal after the dice would have brought it in for 7. The bot knew medal moves, b
 only once the dice were used. In the final round it now counts them while choosing the
 dice moves (`dice_medal_moves`): +0.72 (se 0.12) against `core` and +0.78 (se 0.14)
 against `person`, `person`, `core`, 6000 games each.
+
+## Looking ahead from round 1 (2026-12-30)
+
+The bot now also plays its choices out in rounds 1 and 2, and before choosing the
+loge, a season ticket or an expansion (kind `i`), so `LTEE` is only where it starts.
+Against the version from round 3, 1000 games per field: +2.70 (se 1.64) against
+`core` (score +1.84, se 0.35) and +4.30 (se 1.68) against `person`, `person`, `core`
+(score +1.33, se 0.34). In 16 archived games, playing out each of the 361 moves where
+it departs from the plain bot gives +2.42 win points a move (se 0.66).
+
+Playing trades out too (`lookahead_offers` 2) gained 8.0 (se 3.2) against `core` but
+lost 4.3 (se 3.0) against the stand-ins for people, 350 games each, and took up to
+8.6 seconds between a player's turns. Rejected.
