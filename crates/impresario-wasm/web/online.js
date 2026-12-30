@@ -49,6 +49,7 @@ export function startOnline(code, local) {
     names: [],
     connected: [],
     standIn: [],
+    shuffle: false, // whether starting the game shuffles the seats
     host: null, // the seat that runs the waiting room
     seat: null, // this browser's seat
     again: null, // {code, name}: the next game, once a player has asked for it
@@ -64,6 +65,7 @@ export function startOnline(code, local) {
     addSeat() { send({ addseat: {} }); },
     setSeat(seat, kind) { send({ setseat: { seat, kind } }); },
     removeSeat(seat) { send({ removeseat: { seat } }); },
+    setShuffle(on) { send({ setshuffle: { on } }); },
     startGame() { send({ start: {} }); },
     // After the game: go to the group's next game, opening it if need be.
     playAgain() {
@@ -161,6 +163,7 @@ export function startOnline(code, local) {
     o.names = l.names;
     o.connected = l.connected;
     o.host = l.host;
+    o.shuffle = l.shuffle;
     o.standIn = [];
     setYou(l.you);
     o.state = 'lobby';
@@ -186,7 +189,8 @@ export function startOnline(code, local) {
     seed = h.seed;
     o.seats = h.seats;
     o.names = h.names;
-    if (o.connected.length !== seats.length) o.connected = seats.map(() => false);
+    // Starting may have shuffled the seats: who's connected follows.
+    if (o.state === 'lobby') { o.connected = []; o.host = null; } else if (o.connected.length !== seats.length) o.connected = seats.map(() => false);
     setYou(h.you);
     client = new OnlineClient(code, JSON.stringify(seats), seed, JSON.stringify(h.history), JSON.stringify(shownNames()), you.seat ?? -1);
     if (o.standIn.length === seats.length) client.set_stand_ins(JSON.stringify(o.standIn));

@@ -536,6 +536,9 @@ button.plist-row:hover { background: var(--soft); box-shadow: inset 0 0 0 1.5px 
 }
 .card { border: 1px solid var(--line); border-radius: 16px; background: var(--bg); padding: 14px; }
 .card h3 { margin: 0 0 10px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.btns .check { margin-left: 8px; }
+.check input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--ink); }
 .seat-row { display: flex; align-items: center; gap: 10px; }
 .lobby-seat { flex-wrap: wrap; min-height: 28px; }
 .lobby-seat .num { width: 22px; color: var(--muted); }
