@@ -557,3 +557,28 @@ Playouts are 2.4 times faster with the same moves: hopeless offers are dropped b
 they are priced, noble moves are tried on a copy without history and each landing place
 is valued once, and moves taken from the legal list aren't checked again. In WebAssembly
 a decision takes about 113 ms (90% under 328 ms, at most 648 ms).
+
+## A network that says who is winning (2026-12-31)
+
+Most mistakes left were luck: with 400 playouts the bot saw them, with 16 it often didn't.
+
+- **More playouts while a choice is close** (`lookahead_most` 48): +10.29 (se 2.16) against
+  `core`, +6.57 (se 2.06) against `person`, `person`, `core`, 700 games each. But the
+  longest wait in WebAssembly rose to 6.9 s.
+- **A small network** (`src/net.rs`, 128 inputs per player, 59 KB) judges the table at the
+  start of a round, so playouts stop there. `examples/train.rs` trained it on 400,000
+  positions from 100,000 games of bots, bots that don't trade and stand-ins, with 2% random
+  moves. Held out, its chances are right to a point or two from 3% to 95%; its favourite wins
+  48%, 54%, 61% and 75% at the start of rounds 2 to 5. A network twice as wide was no better.
+- **Stopping one round on** (`lookahead_net` 1) is five times faster but too often wrong: in
+  the archived games about 2,700 win points in all, against 3,650 with `lookahead_most` 48,
+  and more playouts don't help. **Two rounds on** gets 3,930 in half the time.
+- **Against 16 full playouts, 700 games per field, same deals:** `lookahead_net` 2 with up to
+  96 playouts +18.14 (se 2.21) against `core` and +10.86 (se 2.29) with stand-ins; with up to
+  48, +14.29 (se 2.26) and +9.57 (se 2.27). Against `lookahead_most` 48 without the network:
+  +7.86 (se 2.13) and +4.29 (se 2.28). In WebAssembly the longest wait is 2.1 s.
+- **Tried and rejected:** counting a win by its margin, a lower `lookahead_margin`, asking for a
+  least gain, and weighing the network's word together with full playouts (slower, no better).
+- The network was trained on the standard rules. With a house rule the bot plays its choices
+  out to the end, 16 times, as before.
+- Train it again when the rules, the features or the bot's play change much.

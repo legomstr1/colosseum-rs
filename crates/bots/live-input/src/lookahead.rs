@@ -3,6 +3,7 @@
 //! changes the bot's mind when another choice does clearly better.
 
 use crate::core::{Core, expansion, last_round};
+use crate::net::{LEAD, Net, features};
 use crate::params::Params;
 use impresario_engine::rng::Rng;
 use impresario_engine::{Action, Game, Phase, PlayerId};
@@ -95,17 +96,19 @@ fn play_out(plain: &Params, game: &Game, first: &Action, me: PlayerId, luck: u64
         })
         .collect();
     let mut next = Some(first.clone());
+    let stop = if plain.lookahead_net > 0 { game.round() + plain.lookahead_net as u32 } else { u32::MAX };
     while let Some(q) = game.current_player() {
         let a = next.take().unwrap_or_else(|| cores[q.0].choose(&game, &game.legal_actions()));
         game.apply_known_legal(a);
+        if game.round() == stop && !game.is_over() {
+            let open: Vec<f64> = cores.iter().map(|c| c.params().trades as u8 as f64).collect();
+            let pass = Net::trained().run(&features(plain, &game, &open));
+            return pass.chance[me.0] as f64 + plain.lookahead_lead * (pass.out[me.0][1] * LEAD) as f64;
+        }
     }
     let mine = game.player(me).best_score as f64;
     let best = game.players().iter().filter(|q| q.id != me).map(|q| q.best_score).max().unwrap_or(0) as f64;
-    let win = if plain.lookahead_smooth > 0.0 {
-        1.0 / (1.0 + (-3.0 * (mine - best) / plain.lookahead_smooth).exp())
-    } else {
-        (game.ranking()[0] == me) as u8 as f64
-    };
+    let win = (game.ranking()[0] == me) as u8 as f64;
     win + plain.lookahead_lead * (mine - best)
 }
 
@@ -114,6 +117,11 @@ pub(crate) fn second_thoughts(p: &Params, game: &Game, me: PlayerId, legal: &[Ac
     if p.lookahead_games == 0 || game.round() < p.lookahead_from {
         return first;
     }
+    // The network only knows the standard rules.
+    let p = &match game.house_rules() {
+        [] => p.clone(),
+        _ => Params { lookahead_net: 0, lookahead_most: 0, ..p.clone() },
+    };
     let mut left = choices(p, game, legal, also, &first);
     if left.len() < 2 {
         return first;

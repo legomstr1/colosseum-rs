@@ -3,6 +3,8 @@
 
 mod core;
 mod lookahead;
+#[doc(hidden)]
+pub mod net;
 mod params;
 
 pub use crate::core::Core;

@@ -37,11 +37,11 @@ fn top_events(game: &Game, n: usize) -> Vec<u8> {
     ids.into_iter().take(n).map(|e| e.id).collect()
 }
 
-fn owned_top(game: &Game, who: PlayerId, tops: &[u8]) -> Option<u8> {
+pub(crate) fn owned_top(game: &Game, who: PlayerId, tops: &[u8]) -> Option<u8> {
     game.player(who).programs.iter().map(|q| q.id).find(|id| tops.contains(id))
 }
 
-fn missing(def: &EventDef, assets: &Assets) -> Assets {
+pub(crate) fn missing(def: &EventDef, assets: &Assets) -> Assets {
     let mut out = Assets::new();
     for (a, n) in def.requirement_counts().iter() {
         out.add(a, n.saturating_sub(assets.count(a)));
@@ -84,9 +84,9 @@ fn rival_pick(game: &Game, q: PlayerId, tops: &[u8]) -> Option<(u8, f64)> {
 pub(crate) struct Ctx<'p> {
     p: &'p Params,
     me: PlayerId,
-    tops: Vec<u8>,
+    pub(crate) tops: Vec<u8>,
     w: [f64; Asset::COUNT],
-    pool: [f64; Asset::COUNT],
+    pub(crate) pool: [f64; Asset::COUNT],
     rival_need: [f64; Asset::COUNT],
     rounds_left: f64,
     /// Weight of a spare token: in the final round's trading nothing is left
@@ -585,7 +585,7 @@ fn known_outlook(game: &Game, who: PlayerId, outlooks: &Outlooks) -> (f64, f64) 
 
 /// Mean and variance of the points `who` gets from nobles, and from medals
 /// earned moving them, over every roll from where the nobles stand now.
-fn dice_outlook(game: &Game, who: PlayerId) -> (f64, f64) {
+pub(crate) fn dice_outlook(game: &Game, who: PlayerId) -> (f64, f64) {
     let rules = game.rules();
     let board = rules.board.size;
     let arena = &game.player(who).arena;
