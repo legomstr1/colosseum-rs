@@ -162,6 +162,8 @@ pub struct Params {
     /// Finished games played out per choice when looking ahead (0 = never;
     /// `LiveInputAgent::looking_ahead` turns it on).
     pub lookahead_games: usize,
+    /// Go on up to this many games while a better choice is not yet clear.
+    pub lookahead_most: usize,
     /// First round to look ahead in.
     pub lookahead_from: u32,
     /// Decisions to look ahead for: b = bid or pass, o = which market to open,
@@ -190,6 +192,9 @@ pub struct Params {
     pub trades: bool,
     /// What a point of lead counts for, against 1 for a win.
     pub lookahead_lead: f64,
+    /// Count a win by its margin: this many points ahead is a sure one, about
+    /// (0 = any lead is a win). Less depends on luck that way.
+    pub lookahead_smooth: f64,
 
     // ---------------------------------------------------------- producing
     /// Dice: weight of a medal against one spectator now (100 = medals
@@ -285,6 +290,7 @@ impl Default for Params {
             coin_margin: 12.0,
             coin_final: 0.03,
             lookahead_games: 0,
+            lookahead_most: 0,
             lookahead_from: 1,
             lookahead_kinds: "boapeisnd".into(),
             lookahead_events: 2,
@@ -296,6 +302,7 @@ impl Default for Params {
             lookahead_openness: 1.0,
             trades: true,
             lookahead_lead: 0.03,
+            lookahead_smooth: 0.0,
             dice_medal_weight: 100.0,
             dice_rival_weight: 0.005,
             dice_after_show: true,

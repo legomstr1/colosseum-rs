@@ -101,7 +101,12 @@ fn play_out(plain: &Params, game: &Game, first: &Action, me: PlayerId, luck: u64
     }
     let mine = game.player(me).best_score as f64;
     let best = game.players().iter().filter(|q| q.id != me).map(|q| q.best_score).max().unwrap_or(0) as f64;
-    (game.ranking()[0] == me) as u8 as f64 + plain.lookahead_lead * (mine - best)
+    let win = if plain.lookahead_smooth > 0.0 {
+        1.0 / (1.0 + (-3.0 * (mine - best) / plain.lookahead_smooth).exp())
+    } else {
+        (game.ranking()[0] == me) as u8 as f64
+    };
+    win + plain.lookahead_lead * (mine - best)
 }
 
 /// `first`, or a choice that beats it by more than chance.
@@ -137,7 +142,8 @@ pub(crate) fn second_thoughts(p: &Params, game: &Game, me: PlayerId, legal: &[Ac
         (mean, (d.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0) / n).sqrt())
     };
     let (mut done, step) = (0, (p.lookahead_games / 4).max(4));
-    while done < p.lookahead_games {
+    let mut enough = p.lookahead_games;
+    while done < enough {
         for g in done..done + step {
             let bots = if g % 4 < p.lookahead_trading { &trading } else { &plain };
             for (i, a) in left.iter().enumerate() {
@@ -155,6 +161,14 @@ pub(crate) fn second_thoughts(p: &Params, game: &Game, me: PlayerId, legal: &[Ac
         }
         if left.len() == 1 {
             return first;
+        }
+        // Better so far, but perhaps by luck: look on.
+        let clear = |i| {
+            let (gain, error) = against_first(&results, i);
+            gain > p.lookahead_margin * error
+        };
+        if done >= enough && done < p.lookahead_most && !(1..left.len()).any(clear) && (1..left.len()).any(|i| against_first(&results, i).0 > 0.0) {
+            enough += step;
         }
     }
     (1..left.len())
