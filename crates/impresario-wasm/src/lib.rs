@@ -80,12 +80,18 @@ impl OnlineClient {
         history: &str,
         names: &str,
         me: i32,
+        house_rules: &str,
     ) -> Result<OnlineClient, String> {
         let seats: Vec<SeatKind> = serde_json::from_str(seats).map_err(|e| e.to_string())?;
         let history: Vec<Action> = serde_json::from_str(history).map_err(|e| e.to_string())?;
         let names: Vec<String> = serde_json::from_str(names).map_err(|e| e.to_string())?;
+        let house_rules: Vec<String> =
+            serde_json::from_str(house_rules).map_err(|e| e.to_string())?;
+        let config = GameConfig::embedded()
+            .with_house_rules(&house_rules)
+            .map_err(|e| e.to_string())?;
         let mut session = Session::replay(
-            Arc::new(GameConfig::embedded()),
+            Arc::new(config),
             make_bot,
             seats,
             seed as u64,
@@ -195,8 +201,8 @@ mod tests {
     #[test]
     fn online_clients_agree() {
         let seats = r#"["human","human","live-input"]"#;
-        let mut a = OnlineClient::new("g", seats, 11.0, "[]", r#"["Ann","Bo",""]"#, 0).unwrap();
-        let mut b = OnlineClient::new("g", seats, 11.0, "[]", r#"["Ann","Bo",""]"#, 1).unwrap();
+        let mut a = OnlineClient::new("g", seats, 11.0, "[]", r#"["Ann","Bo",""]"#, 0, "[]").unwrap();
+        let mut b = OnlineClient::new("g", seats, 11.0, "[]", r#"["Ann","Bo",""]"#, 1, "[]").unwrap();
         for i in 0..400 {
             if i == 60 {
                 // Bo's browser goes quiet: the server stands a bot in.

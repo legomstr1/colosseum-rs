@@ -51,11 +51,11 @@ Play remotely with a few friends at `impresario.arc5.io`, on Cloudflare's free t
 - **Client → server:**
   - `{"join": {"name"?, "seat"?, "token"?}}`: a token that holds a seat gets it back. Otherwise `seat` claims an open human seat, and no seat makes you a spectator. Sending `join` again on the same socket is how a spectator takes a seat.
   - `{"action": {"index", "action", "bot"?}}`: `bot` marks a move sent for a bot, which the server drops without an error when it comes too late.
-  - Waiting room only: `{"stand": {}}` gives up your seat, and `join` with another open `seat` moves you there. From the host only: `{"addseat": {}}`, `{"setseat": {"seat", "kind"}}`, `{"removeseat": {"seat"}}`, `{"setshuffle": {"on"}}` and `{"start": {}}`.
+  - Waiting room only: `{"stand": {}}` gives up your seat, and `join` with another open `seat` moves you there. From the host only: `{"addseat": {}}`, `{"setseat": {"seat", "kind"}}`, `{"sethouserule": {"id", "on"}}`, `{"removeseat": {"seat"}}`, `{"setshuffle": {"on"}}` and `{"start": {}}`.
   - Finished games, seated players only: `{"again": {}}` opens the group's next game.
 - **Server → client:**
-  - `{"lobby": {"seats", "names", "connected", "host", "shuffle", "you"}}`: the waiting room, sent on every change to it instead of `hello` and `seats`. Seats can be renumbered, so `you.seat` counts each time. When the host starts, everyone gets `hello`.
-  - `{"hello": {"seats", "seed", "history", "names", "you": {"seat", "token"}, "again"}}`; `again` is null until a finished game has a next one.
+  - `{"lobby": {"seats", "names", "connected", "host", "shuffle", "house_rules", "you"}}`: the waiting room, sent on every change to it instead of `hello` and `seats`. Seats can be renumbered, so `you.seat` counts each time. When the host starts, everyone gets `hello`.
+  - `{"hello": {"seats", "seed", "history", "house_rules", "names", "you": {"seat", "token"}, "again"}}`; `again` is null until a finished game has a next one.
   - `{"again": {"code", "name"}}`: the next game and who asked for it, sent to everyone. Later askers get the same one.
   - `{"applied": {"index", "action"}}`: sent to everyone, the sender included.
   - `{"seats": {"names", "connected", "bot_runner", "stand_in"}}`: on every join and leave, and when a bot stands in.
@@ -90,6 +90,7 @@ Play remotely with a few friends at `impresario.arc5.io`, on Cloudflare's free t
   - The host adds and removes seats, and switches each between open and live-input. Seats with someone connected can't be changed.
   - **Shuffle seats** (`Meta.shuffle`, on for new games, host's checkbox): the start puts everyone, bots included, in a random seat (`shuffle_seats`), because some seats win more than others. Claims, tokens and sockets move with their players, so the stored seats are the ones played.
   - At the start, `stand_in` is set for every open seat and every seat whose player isn't connected: a bot plays it until someone takes it or comes back. A seat nobody ever takes is archived as live-input.
+  - **House rules** (`Meta.house_rules`, ids from `game_config.yml`, the host's checkboxes): the game is set up with them, Play again keeps them, and the archive row stores them.
   - Games stored before the waiting room existed have no `lobby` field and load as already started.
 - **Play again:** when a game ends, the first player to press it gets a new game in its waiting room, and hosts it. The waiting room has everyone in the seat they just had, bots included, and a seat nobody took stays a bot's. The shuffle setting carries over too, so by default the seats are shuffled again at the start.
   - The seat tokens carry over: `online.js` stores this game's token under the new code, so each player lands in their own seat. The others get a **Join** button on the final scores, and show as away until they press it.
@@ -147,7 +148,7 @@ Finished games go to D1 for later analysis. There is no page or API for browsing
 
 ## Deploy
 - `crates/impresario-worker/wrangler.toml`: the Worker with static assets from `dist/`, the `GAMES` and `LIMITER` Durable Object bindings (SQLite-backed), the `DB` D1 binding, and the custom domain `impresario.arc5.io`.
-- D1: the `impresario` database exists, with migration 0001 applied. After adding a migration, run `npx wrangler d1 migrations apply impresario --remote`.
+- D1: the `impresario` database exists, with migrations 0001 and 0002 applied. After adding a migration, run `npx wrangler d1 migrations apply impresario --remote`.
 - DNS: nothing to add by hand. `wrangler deploy` creates the record and certificate for the custom domain in `[[routes]]`. It needs `impresario.arc5.io` to have no CNAME already.
 - Build: `crates/impresario-wasm/build.sh`, then `npx wrangler deploy` from `crates/impresario-worker`.
 - Or let Cloudflare build on push (Workers Builds), with these settings on the Worker:

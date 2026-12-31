@@ -23,6 +23,10 @@ struct Cli {
     #[arg(long, global = true)]
     seed: Option<u64>,
 
+    /// House rule to play with, by its id in game_config.yml (repeatable).
+    #[arg(long = "house-rule", global = true)]
+    house_rules: Vec<String>,
+
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -76,6 +80,11 @@ fn main() {
         Some(dir) => GameConfig::from_dir(dir),
         None => Ok(GameConfig::embedded()),
     };
+    // A saved game names its own house rules.
+    let config = config.and_then(|c| match cli.command {
+        Some(Command::Analyze { .. }) => Ok(c),
+        _ => c.with_house_rules(&cli.house_rules),
+    });
     let config = match config {
         Ok(c) => Arc::new(c),
         Err(e) => {

@@ -268,6 +268,7 @@ impl Session {
             seats: self.seats.clone(),
             seed: self.game.seed(),
             history: self.game.history().to_vec(),
+            house_rules: self.game.house_rules().to_vec(),
         }
     }
 }
@@ -297,6 +298,7 @@ struct LegalAction {
 #[derive(Serialize)]
 pub struct View<'a> {
     id: &'a str,
+    house_rules: &'a [String],
     seed: u64,
     round: u32,
     num_rounds: u32,
@@ -407,6 +409,7 @@ fn view_with<'a>(id: &'a str, s: &'a Session, replay: Option<ReplayInfo>) -> Vie
     };
     View {
         id,
+        house_rules: g.house_rules(),
         seed: g.seed(),
         round: g.round(),
         num_rounds: g.rules().num_rounds,
@@ -446,10 +449,14 @@ pub struct SavedGame {
     pub seats: Vec<SeatKind>,
     pub seed: u64,
     pub history: Vec<Action>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub house_rules: Vec<String>,
 }
 
 #[derive(Deserialize)]
 struct NewGame {
+    #[serde(default)]
+    house_rules: Vec<String>,
     seats: Vec<SeatKind>,
     seed: Option<u64>,
     /// Put the players in a random order, which the seed decides.
@@ -472,6 +479,8 @@ struct LoadGame {
 
 #[derive(Deserialize)]
 struct RecoverGame {
+    #[serde(default)]
+    house_rules: Vec<String>,
     seats: Vec<SeatKind>,
     seed: u64,
     /// The `text` of every log entry after the "New game" line.
@@ -583,6 +592,15 @@ impl Api {
             .ok_or_else(|| err(404, "no such game"))
     }
 
+    /// The config for a game with these house rules.
+    fn config_for(&self, house_rules: &[String]) -> Result<Arc<GameConfig>, ApiError> {
+        if house_rules.is_empty() {
+            return Ok(self.config.clone());
+        }
+        let config = self.config.with_house_rules(house_rules);
+        config.map(Arc::new).map_err(|e| err(400, e.to_string()))
+    }
+
     fn check_kinds(&self, seats: &[SeatKind]) -> Result<(), ApiError> {
         match seats.iter().find(|k| !self.kinds.contains(k)) {
             Some(k) => Err(err(400, format!("seat kind {k:?} isn't available here"))),
@@ -603,7 +621,8 @@ impl Api {
         if req.shuffle {
             seats = seat_order(seats.len(), seed).into_iter().map(|s| seats[s]).collect();
         }
-        let mut session = Session::replay(self.config.clone(), self.bots, seats, seed, &[])
+        let config = self.config_for(&req.house_rules)?;
+        let mut session = Session::replay(config, self.bots, seats, seed, &[])
             .map_err(|e| err(400, e))?;
         let trail = session.run_bots();
         let id = format!(
@@ -656,9 +675,11 @@ impl Api {
             seats,
             seed,
             history,
+            house_rules,
         } = req.saved;
         self.check_kinds(&seats)?;
-        let session = Session::replay(self.config.clone(), self.bots, seats, seed, &history)
+        let config = self.config_for(&house_rules)?;
+        let session = Session::replay(config, self.bots, seats, seed, &history)
             .map_err(|e| err(422, e))?;
         self.insert(req.id, session)
     }
@@ -666,7 +687,8 @@ impl Api {
     /// Rebuilds a game's history from its seed and log text, for games on a
     /// server that had no save endpoint. Returns a `SavedGame`.
     fn recover(&self, req: RecoverGame) -> ApiResult {
-        let game = Game::new(self.config.clone(), req.seats.len(), req.seed)
+        let config = self.config_for(&req.house_rules)?;
+        let game = Game::new(config, req.seats.len(), req.seed)
             .map_err(|e| err(400, e.to_string()))?;
         let human: Vec<bool> = req.seats.iter().map(|k| *k == SeatKind::Human).collect();
         let r = recover::recover(game, &req.log, &human).map_err(|e| err(422, e))?;
@@ -674,6 +696,7 @@ impl Api {
             seats: req.seats,
             seed: req.seed,
             history: r.history,
+            house_rules: req.house_rules,
         })
     }
 
@@ -683,7 +706,7 @@ impl Api {
         let s = self.session(id)?;
         let (seats, seed, history) = (s.seats.clone(), s.game.seed(), s.game.history());
         let step = step.min(history.len());
-        let mut g = Game::new(self.config.clone(), seats.len(), seed)
+        let mut g = Game::new(s.game.shared_config(), seats.len(), seed)
             .map_err(|e| err(500, e.to_string()))?;
         let mut marks = vec![Mark {
             step: 0,
@@ -753,7 +776,7 @@ impl Api {
         let kind = kind.ok_or_else(|| err(409, "no bot to play the game out"))?;
         let history = s.game.history();
         let at = &history[..step.min(history.len())];
-        let game = Game::replay(self.config.clone(), n, s.game.seed(), at).map_err(|e| err(500, e))?;
+        let game = Game::replay(s.game.shared_config(), n, s.game.seed(), at).map_err(|e| err(500, e))?;
         let mut wins = vec![0u32; n];
         for luck in from..from.saturating_add(games.min(MAX_ODDS_GAMES)) {
             let mut game = game.with_new_luck(luck);
@@ -771,9 +794,9 @@ impl Api {
 
     /// Takes back the last human action and everything after it.
     fn undo(&mut self, id: &str) -> ApiResult {
-        let config = self.config.clone();
         let factory = self.bots;
         let s = self.session_mut(id)?;
+        let config = s.game.shared_config();
         // Who made each action: replay and ask before each one.
         let history = s.game.history().to_vec();
         let mut g = Game::new(config.clone(), s.seats.len(), s.game.seed())
@@ -1008,5 +1031,24 @@ mod tests {
         assert_eq!(status, 200, "{body}");
         let (status, body) = api.route("POST", &format!("/api/games/{id}/undo"), "");
         assert_eq!(status, 200, "{body}");
+    }
+
+    #[test]
+    fn a_house_rule_stays_with_its_game() {
+        let mut api = Api::new(GameConfig::embedded(), vec![SeatKind::Human], |_, _| None, || 7);
+        let body = r#"{"seats":["human","human","human"],"house_rules":["repeat_bonus_8"]}"#;
+        let (status, view) = api.route("POST", "/api/games", body);
+        assert_eq!(status, 200);
+        let id = serde_json::from_str::<Value>(&view).unwrap()["id"].as_str().unwrap().to_string();
+        let game = &api.game(&id).unwrap().game;
+        assert_eq!(game.config().rules.scoring.previous_program_bonus, 8);
+        // The save names the rule, and loading it applies it again.
+        let (_, saved) = api.route("GET", &format!("/api/games/{id}/save"), "");
+        assert!(saved.contains("repeat_bonus_8"));
+        let (status, view) = api.route("POST", "/api/games/load", &saved);
+        assert_eq!(status, 200);
+        assert!(view.contains(r#""house_rules":["repeat_bonus_8"]"#));
+        let (status, _) = api.route("POST", "/api/games", &body.replace("bonus_8", "bonus_9"));
+        assert_eq!(status, 400);
     }
 }

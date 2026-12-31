@@ -28,6 +28,8 @@ struct Save {
     seats: Vec<String>,
     seed: u64,
     history: Vec<Action>,
+    #[serde(default)]
+    house_rules: Vec<String>,
 }
 
 /// With `--bots`: alternatives to the bots' moves get a quick look with this
@@ -97,6 +99,10 @@ pub fn run(config: Arc<GameConfig>, file: &Path, seat: Option<usize>, games: u64
         Some(s) if (1..=n).contains(&s) => PlayerId(s - 1),
         Some(s) => return Err(format!("there is no seat {s}: the game has {n} players")),
         None => PlayerId(save.seats.iter().position(|s| s == "human").unwrap_or(0)),
+    };
+    let config = match save.house_rules.is_empty() {
+        true => config,
+        false => Arc::new(config.with_house_rules(&save.house_rules).map_err(|e| e.to_string())?),
     };
     report(config, &save, me, games, bots)
 }

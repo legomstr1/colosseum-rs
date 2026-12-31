@@ -40,6 +40,7 @@ export function startOnline(code, local) {
   let botTimer = 0;
   let seats = [];
   let seed = 0;
+  let houseRules = [];
   let wantAgain = false;
 
   const o = {
@@ -50,6 +51,7 @@ export function startOnline(code, local) {
     connected: [],
     standIn: [],
     shuffle: false, // whether starting the game shuffles the seats
+    houseRules: [], // ids of the ones turned on
     host: null, // the seat that runs the waiting room
     seat: null, // this browser's seat
     again: null, // {code, name}: the next game, once a player has asked for it
@@ -66,6 +68,7 @@ export function startOnline(code, local) {
     setSeat(seat, kind) { send({ setseat: { seat, kind } }); },
     removeSeat(seat) { send({ removeseat: { seat } }); },
     setShuffle(on) { send({ setshuffle: { on } }); },
+    setHouseRule(id, on) { send({ sethouserule: { id, on } }); },
     startGame() { send({ start: {} }); },
     // After the game: go to the group's next game, opening it if need be.
     playAgain() {
@@ -164,6 +167,7 @@ export function startOnline(code, local) {
     o.connected = l.connected;
     o.host = l.host;
     o.shuffle = l.shuffle;
+    o.houseRules = l.house_rules;
     o.standIn = [];
     setYou(l.you);
     o.state = 'lobby';
@@ -187,12 +191,13 @@ export function startOnline(code, local) {
     o.again = h.again || null;
     seats = h.seats;
     seed = h.seed;
+    houseRules = h.house_rules;
     o.seats = h.seats;
     o.names = h.names;
     // Starting may have shuffled the seats: who's connected follows.
     if (o.state === 'lobby') { o.connected = []; o.host = null; } else if (o.connected.length !== seats.length) o.connected = seats.map(() => false);
     setYou(h.you);
-    client = new OnlineClient(code, JSON.stringify(seats), seed, JSON.stringify(h.history), JSON.stringify(shownNames()), you.seat ?? -1);
+    client = new OnlineClient(code, JSON.stringify(seats), seed, JSON.stringify(h.history), JSON.stringify(shownNames()), you.seat ?? -1, JSON.stringify(houseRules));
     if (o.standIn.length === seats.length) client.set_stand_ins(JSON.stringify(o.standIn));
     // A finished game has no seats to take: just show it.
     if (client.current_player() < 0) watching = true;

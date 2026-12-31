@@ -75,6 +75,8 @@ struct Meta {
     /// before this existed.
     #[serde(default)]
     shuffle: bool,
+    #[serde(default)]
+    house_rules: Vec<String>,
 }
 
 /// What changes when the host starts the game, stored in one write.
@@ -154,6 +156,11 @@ enum ClientMsg {
     SetShuffle {
         on: bool,
     },
+    /// Waiting room, host only: turn a house rule on or off.
+    SetHouseRule {
+        id: String,
+        on: bool,
+    },
     /// Waiting room, host only: begin play. A bot plays each open seat
     /// until someone takes it.
     Start {},
@@ -168,6 +175,7 @@ enum ServerMsg<'a> {
         seats: &'a [String],
         seed: u64,
         history: &'a [Action],
+        house_rules: &'a [String],
         names: Vec<String>,
         you: You,
         /// Set once a finished game's players have a next one.
@@ -180,6 +188,7 @@ enum ServerMsg<'a> {
         connected: Vec<bool>,
         host: Option<usize>,
         shuffle: bool,
+        house_rules: &'a [String],
         you: You,
     },
     Seats {
@@ -373,7 +382,7 @@ async fn games(mut req: Request, env: Env) -> Result<Response> {
         }
         let code = game_code();
         let claims = vec![None; body.seats.len()];
-        if create_room(&env, &code, body.seats, claims, true).await.is_err() {
+        if create_room(&env, &code, body.seats, claims, true, Vec::new()).await.is_err() {
             return json_error(500, "couldn't create the game");
         }
         return Response::from_json(&serde_json::json!({ "code": code }));
@@ -398,6 +407,7 @@ async fn create_room(
     seats: Vec<String>,
     claims: Vec<Option<Claim>>,
     shuffle: bool,
+    house_rules: Vec<String>,
 ) -> Result<()> {
     let init = Init {
         meta: Meta {
@@ -408,6 +418,7 @@ async fn create_room(
             started: now(),
             lobby: true,
             shuffle,
+            house_rules,
         },
         claims,
     };
@@ -449,12 +460,11 @@ fn check_seat_count(n: usize) -> std::result::Result<(), String> {
 }
 
 fn new_game(meta: &Meta) -> Result<Game> {
-    Game::new(
-        Arc::new(GameConfig::embedded()),
-        meta.seats.len(),
-        meta.seed,
-    )
-    .map_err(|e| Error::RustError(e.to_string()))
+    let config = GameConfig::embedded()
+        .with_house_rules(&meta.house_rules)
+        .map_err(|e| Error::RustError(e.to_string()))?;
+    Game::new(Arc::new(config), meta.seats.len(), meta.seed)
+        .map_err(|e| Error::RustError(e.to_string()))
 }
 
 /// The game in memory, rebuilt from storage after the object wakes.
@@ -476,6 +486,7 @@ struct ArchivedRow {
     names: String,
     seed: f64,
     history: String,
+    house_rules: String,
     started_at: f64,
 }
 
@@ -697,6 +708,7 @@ impl DurableObject for GameRoom {
                 self.edit_seats(&ws, SeatEdit::Remove(seat)).await
             }
             Ok(ClientMsg::SetShuffle { on }) => self.set_shuffle(&ws, on).await,
+            Ok(ClientMsg::SetHouseRule { id, on }) => self.set_house_rule(&ws, id, on).await,
             Ok(ClientMsg::Start {}) => self.start(&ws).await,
             Ok(ClientMsg::Again {}) => self.again(&ws).await,
             Err(e) => send(&ws, &error(&format!("bad message: {e}"))),
@@ -855,28 +867,34 @@ impl GameRoom {
     async fn load_archived(&self, code: &str) -> Result<bool> {
         let db = self.env.d1("DB")?;
         let row: Option<ArchivedRow> = db
-            .prepare("SELECT seats, names, seed, history, started_at FROM games WHERE code = ?")
+            .prepare("SELECT seats, names, seed, history, house_rules, started_at FROM games WHERE code = ?")
             .bind(&[JsValue::from_str(code)])?
             .first(None)
             .await?;
         let Some(row) = row else {
             return Ok(false);
         };
+        let storage = self.state.storage();
+        let storage_shuffle = storage.get("shuffle").await?.unwrap_or(true);
         let seats: Vec<String> = serde_json::from_str(&row.seats)?;
         let names: Vec<String> = serde_json::from_str(&row.names)?;
         let history: Vec<Action> = serde_json::from_str(&row.history)?;
-        let mut game = Game::new(
-            Arc::new(GameConfig::embedded()),
-            seats.len(),
-            row.seed as u64,
-        )
-        .map_err(|e| Error::RustError(e.to_string()))?;
+        let house_rules: Vec<String> = serde_json::from_str(&row.house_rules)?;
+        let meta = Meta {
+            lobby: false,
+            shuffle: storage_shuffle,
+            seats,
+            seed: row.seed as u64,
+            code: code.to_string(),
+            started: row.started_at,
+            house_rules,
+        };
+        let mut game = new_game(&meta)?;
         for action in history {
             game.apply_saved(action)
                 .map_err(|e| Error::RustError(format!("archived move is illegal: {}", e.reason)))?;
         }
-        let n = seats.len();
-        let storage = self.state.storage();
+        let n = meta.seats.len();
         // Kept so its players can go on to another game together. Games
         // archived before that have only the names.
         let claims = storage.get("claims").await?.unwrap_or_else(|| {
@@ -892,16 +910,8 @@ impl GameRoom {
                 .collect()
         });
         let again = storage.get("again").await?;
-        let shuffle = storage.get("shuffle").await?.unwrap_or(true);
         self.install(Loaded {
-            meta: Meta {
-                lobby: false,
-                shuffle,
-                seats,
-                seed: row.seed as u64,
-                code: code.to_string(),
-                started: row.started_at,
-            },
+            meta,
             game,
             claims,
             stand_in: vec![false; n],
@@ -947,6 +957,7 @@ impl GameRoom {
                 JsValue::from_str(&serde_json::to_string(&ranking)?),
                 JsValue::from_f64(l.game.history().len() as f64),
                 JsValue::from_str(&serde_json::to_string(l.game.history())?),
+                JsValue::from_str(&serde_json::to_string(&l.meta.house_rules)?),
             ];
             (values, code, l.claims.clone(), l.meta.shuffle)
         };
@@ -954,8 +965,8 @@ impl GameRoom {
             .d1("DB")?
             .prepare(
                 "INSERT OR REPLACE INTO games \
-                 (code, started_at, ended_at, seed, seats, names, scores, ranking, moves, history) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 (code, started_at, ended_at, seed, seats, names, scores, ranking, moves, history, house_rules) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&values)?
             .run()
@@ -1080,6 +1091,7 @@ impl GameRoom {
                     seats: &l.meta.seats,
                     seed: l.meta.seed,
                     history: l.game.history(),
+                    house_rules: &l.meta.house_rules,
                     names: Self::names(l),
                     you,
                     again: l.again.as_ref(),
@@ -1202,6 +1214,22 @@ impl GameRoom {
         self.save_lobby().await
     }
 
+    async fn set_house_rule(&self, ws: &WebSocket, id: String, on: bool) -> Result<()> {
+        if let Some(e) = self.host_error(ws) {
+            return send(ws, &error(e));
+        }
+        if !GameConfig::embedded().rules.house_rules.iter().any(|h| h.id == id) {
+            return send(ws, &error("no such house rule"));
+        }
+        if let Some(l) = self.loaded.borrow_mut().as_mut() {
+            l.meta.house_rules.retain(|h| *h != id);
+            if on {
+                l.meta.house_rules.push(id);
+            }
+        }
+        self.save_lobby().await
+    }
+
     async fn start(&self, ws: &WebSocket) -> Result<()> {
         if let Some(e) = self.host_error(ws) {
             return send(ws, &error(e));
@@ -1247,6 +1275,7 @@ impl GameRoom {
                         seats: &l.meta.seats,
                         seed: l.meta.seed,
                         history: l.game.history(),
+                        house_rules: &l.meta.house_rules,
                         names: Self::names(l),
                         you: l.you(a.seat),
                         again: None,
@@ -1265,7 +1294,7 @@ impl GameRoom {
         let Some(seat) = attachment(ws).seat else {
             return send(ws, &error("only its players can start the next game"));
         };
-        let (seats, claims, shuffle, name) = {
+        let (seats, claims, shuffle, house_rules, name) = {
             let guard = self.loaded.borrow();
             let l = guard.as_ref().expect("loaded");
             if let Some(again) = &l.again {
@@ -1279,6 +1308,7 @@ impl GameRoom {
                 l.played_seats(),
                 l.next_claims(seat, now()),
                 l.meta.shuffle,
+                l.meta.house_rules.clone(),
                 name.unwrap_or_default(),
             )
         };
@@ -1290,7 +1320,7 @@ impl GameRoom {
             code: game_code(),
             name,
         };
-        let made = create_room(&self.env, &again.code, seats, claims, shuffle).await;
+        let made = create_room(&self.env, &again.code, seats, claims, shuffle, house_rules).await;
         self.making_again.set(false);
         if let Err(e) = made {
             console_error!("couldn't set up the next game: {e}");
@@ -1321,6 +1351,7 @@ impl GameRoom {
                 connected: connected.clone(),
                 host: l.host(&connected),
                 shuffle: l.meta.shuffle,
+                house_rules: &l.meta.house_rules,
                 you: l.you(a.seat),
             };
             let _ = send(&w, &msg);
@@ -1481,6 +1512,7 @@ mod tests {
             started: 0.0,
             lobby: true,
             shuffle: true,
+            house_rules: Vec::new(),
         };
         Loaded {
             game: new_game(&meta).unwrap(),

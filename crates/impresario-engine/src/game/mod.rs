@@ -336,6 +336,16 @@ impl Game {
         &self.config
     }
 
+    /// The config, to set up another game under the same rules.
+    pub fn shared_config(&self) -> Arc<GameConfig> {
+        self.config.clone()
+    }
+
+    /// Ids of the house rules this game was set up with.
+    pub fn house_rules(&self) -> &[String] {
+        &self.config.active_house_rules
+    }
+
     pub fn seed(&self) -> u64 {
         self.seed
     }

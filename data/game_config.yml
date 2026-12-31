@@ -142,3 +142,12 @@ assets:
     3: 8
     4: 6
     5: 5
+
+# Optional changes to the rules, picked when a game is set up. Each replaces
+# numbers above. A game keeps the ids it was set up with, so a published rule's
+# numbers must not change: add a new id instead.
+house_rules:
+  - id: repeat_bonus_8
+    name: "+8 per earlier program (instead of +5)"
+    scoring:
+      previous_program_bonus: 8
