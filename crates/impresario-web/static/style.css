@@ -665,8 +665,10 @@ button.plist-row:hover { background: var(--soft); box-shadow: inset 0 0 0 1.5px 
 .replay .ract b { color: var(--ink); font-weight: 600; }
 .replay .ract .who-chip { flex: none; }
 .wwrap { flex-basis: 100%; position: relative; min-width: 0; }
-.wchart { height: clamp(120px, 22vh, 200px); cursor: pointer; touch-action: pan-y; user-select: none; overflow: hidden; border-radius: 6px; }
-.wchart.bare { height: 44px; }
+.wchart { height: 180px; cursor: pointer; touch-action: pan-y; user-select: none; overflow: hidden; border-radius: 6px; }
+/* Beside the board the chart gets what a tall window can spare: the board needs the rest. */
+@media (min-width: 901px) { .wchart { height: clamp(80px, calc(100vh - 690px), 200px); } }
+.wchart.wchart.bare { height: 44px; }
 .wchart svg { display: block; }
 .wchart .grid { stroke: var(--line); }
 .wchart .phase { stroke: var(--phase-line); }
