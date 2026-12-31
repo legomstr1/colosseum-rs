@@ -47,7 +47,7 @@ const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 
 let config = null;
 let view = null;
 let ui = freshUi();
-let setup = { seats: ['human', 'live-input', 'live-input'], shuffle: true, seed: '', more: false };
+let setup = { seats: ['human', 'live-input', 'live-input'], shuffle: true, houseRules: [], seed: '', more: false };
 let handlers = [];
 let showPrograms = false;
 let showMarkets = false;
@@ -302,6 +302,11 @@ function renderSetup() {
 // Some seats win more than others, so games seat everyone (bots too) at random unless this is off.
 const shuffleBox = (checked) => `<label class="check"><input type="checkbox" id="shuffle" ${checked ? 'checked' : ''}>Shuffle seats when the game starts</label>`;
 
+// A box per house rule in the data, ticked for those in `active`.
+const houseBoxes = (active) => (rules().house_rules || []).map((h) =>
+  `<label class="check"><input type="checkbox" data-house="${esc(h.id)}" ${active.includes(h.id) ? 'checked' : ''}>${esc(h.name)}</label>`).join('');
+const houseNames = (active) => (rules().house_rules || []).filter((h) => active.includes(h.id)).map((h) => esc(h.name));
+
 const nameField = () => `<label class="field">Your name<input class="input" id="pname" maxlength="24" placeholder="Name" value="${esc(savedName())}"></label>`;
 
 function localPanel() {
@@ -322,6 +327,7 @@ function localPanel() {
           <button class="btn" ${setup.seats.length <= min ? 'disabled' : ''} data-h="${on(() => { setup.seats.pop(); render(); })}">Remove</button>
         </div>
         ${shuffleBox(setup.shuffle)}
+        ${houseBoxes(setup.houseRules)}
         <button class="btn primary big" data-h="${on(startGame)}">Start game</button>
         <details id="menu-more" ${setup.more ? 'open' : ''}><summary>More options</summary>
           <label class="field">Seed<input class="input" id="seed" inputmode="numeric" placeholder="Random" value="${esc(setup.seed)}"></label></details>`;
@@ -486,6 +492,8 @@ function renderLobby(o) {
         <div style="display:flex;flex-direction:column;gap:10px">${rows}</div>
         ${hosting ? `<div class="btns" style="margin-top:12px;justify-content:flex-start"><button class="btn small" ${o.seats.length >= max ? `disabled title="${max} players at most"` : ''} data-h="${on(() => o.addSeat())}">Add seat</button>${shuffleBox(o.shuffle)}</div>`
     : o.shuffle ? '<div class="muted" style="margin-top:12px">Seats are shuffled when the game starts.</div>' : ''}</div>
+      ${hosting && (rules().house_rules || []).length ? `<div class="card"><h3>House rules</h3>${houseBoxes(o.houseRules)}</div>`
+    : houseNames(o.houseRules).length ? `<div class="card"><h3>House rules</h3>${houseNames(o.houseRules).join('<br>')}</div>` : ''}
       <div class="note" id="lobbynote">${note}</div>
       <div class="row"><button class="btn big" data-h="${on(leaveOnline)}">Leave</button><span class="spacer"></span>
         ${hosting ? `<button class="btn primary big" data-h="${on(() => o.startGame())}">Start game</button>` : ''}</div>`, 'lobby');
@@ -557,7 +565,7 @@ window.impresarioToast = (msg) => toast(msg);
 
 async function startGame() {
   const seed = setup.seed.trim();
-  const req = { seats: setup.seats, shuffle: setup.shuffle };
+  const req = { seats: setup.seats, shuffle: setup.shuffle, house_rules: setup.houseRules };
   if (seed !== '') req.seed = Number(seed);
   try {
     stopPlayback();
@@ -734,6 +742,7 @@ function topBar() {
         <button class="btn small ghost" data-h="${on(leaveOnline)}">Leave game</button>` : `<button class="btn small ghost" data-h="${on(pickSaveFile)}" title="Open a saved game file">Load from file</button>
         <button class="btn small ghost" data-h="${on(newGame)}">New game</button>`}
         ${canReport ? `<button class="btn small ghost" data-h="${on(openFeedback)}">Send feedback</button>` : ''}
+        ${houseNames(view.house_rules).map((n) => `<div class="muted">${n}</div>`).join('')}
         ${pickRow('speed', 'Animations', 'How moves are played back', SPEED_LABEL, speed)}
         ${themePick()}</div></details></span></div>`;
 }
@@ -798,7 +807,7 @@ async function loadSaveFile(file) {
   try {
     const saved = JSON.parse(await file.text());
     if (!Array.isArray(saved.seats) || !Array.isArray(saved.history) || saved.seed === undefined) throw new Error('Not a saved Impresario game');
-    await openLoaded({ seats: saved.seats, seed: saved.seed, history: saved.history });
+    await openLoaded({ seats: saved.seats, seed: saved.seed, history: saved.history, house_rules: saved.house_rules });
     toast(`Loaded ${saved.history.length} moves`);
   } catch (e) {
     toast(e.message);
@@ -955,7 +964,7 @@ async function playFromHere() {
     const from = view.id;
     const step = view.replay.step;
     const saved = await api(`/api/games/${from}/save`);
-    await openLoaded({ seats: saved.seats, seed: saved.seed, history: saved.history.slice(0, step) });
+    await openLoaded({ seats: saved.seats, seed: saved.seed, history: saved.history.slice(0, step), house_rules: saved.house_rules });
     toast(`Playing on from move ${step}. The original game is still at #${from}`);
   } catch (e) {
     toast(e.message);
@@ -1515,6 +1524,7 @@ function againButtons() {
 // The same players again, with a new seed.
 function playAgainLocal() {
   setup.seats = [...view.seats];
+  setup.houseRules = [...view.house_rules];
   setup.seed = '';
   startGame();
 }
@@ -2062,6 +2072,13 @@ document.addEventListener('input', (e) => {
 });
 
 document.addEventListener('change', (e) => {
+  if (e.target.dataset.house) {
+    const { house } = e.target.dataset;
+    const o = window.impresarioOnline;
+    if (o) o.setHouseRule(house, e.target.checked);
+    else setup.houseRules = [...setup.houseRules.filter((id) => id !== house), ...(e.target.checked ? [house] : [])];
+    return;
+  }
   if (e.target.id === 'replay-range') { gotoStep(Number(e.target.value)); return; }
   if (e.target.id === 'shuffle') {
     const o = window.impresarioOnline;

@@ -204,6 +204,26 @@ pub struct Rules {
     pub supply: SupplyRules,
     pub medals: MedalRules,
     pub assets: AssetRules,
+    /// Optional changes a game can be set up with.
+    #[serde(default)]
+    pub house_rules: Vec<HouseRule>,
+}
+
+/// An optional change to the rules.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HouseRule {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub scoring: ScoringChanges,
+}
+
+/// The scoring numbers a house rule replaces.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScoringChanges {
+    pub previous_program_bonus: Option<u32>,
 }
 
 impl Rules {
@@ -221,6 +241,9 @@ impl Rules {
 pub struct GameConfig {
     pub rules: Rules,
     pub events: Vec<EventDef>,
+    /// Ids of the house rules already applied to `rules`.
+    #[serde(default)]
+    pub active_house_rules: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -256,6 +279,7 @@ impl GameConfig {
         let config = Self {
             rules,
             events: events.events,
+            active_house_rules: Vec::new(),
         };
         config.validate()?;
         Ok(config)
@@ -276,6 +300,24 @@ impl GameConfig {
             Some(e) if e.id == id => Some(e),
             _ => self.events.iter().find(|e| e.id == id),
         }
+    }
+
+    /// This config with the house rules in `ids` applied, listed in the
+    /// order the data lists them.
+    pub fn with_house_rules(&self, ids: &[String]) -> Result<Self, ConfigError> {
+        ensure!(self.active_house_rules.is_empty(), "house rules are already applied");
+        let known = &self.rules.house_rules;
+        if let Some(id) = ids.iter().find(|id| !known.iter().any(|h| h.id == **id)) {
+            return Err(ConfigError(format!("unknown house rule '{id}'")));
+        }
+        let mut config = self.clone();
+        for h in known.iter().filter(|h| ids.contains(&h.id)) {
+            if let Some(bonus) = h.scoring.previous_program_bonus {
+                config.rules.scoring.previous_program_bonus = bonus;
+            }
+            config.active_house_rules.push(h.id.clone());
+        }
+        Ok(config)
     }
 
     pub fn supported_player_counts(&self) -> Vec<usize> {
