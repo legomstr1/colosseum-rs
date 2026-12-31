@@ -48,3 +48,14 @@ fn keeps_the_emperor_within_a_medals_reach() {
     assert_eq!(game.player(me).best_score, 86);
     assert_eq!(game.ranking()[0], me);
 }
+
+/// Round 4 of an online game: a player who bought an event early has one
+/// expansion and no season ticket. The biggest events need the last expansion,
+/// and this is the last round for it. The bot used to buy the ticket.
+#[test]
+fn finishes_the_arena_before_the_final_event() {
+    let save: Save = serde_json::from_str(include_str!("fixtures/last_expansion_or_ticket.json")).unwrap();
+    let game = Game::replay(Arc::new(GameConfig::embedded()), save.seats.len(), save.seed, &save.history).unwrap();
+    let action = CoreAgent::new(7).choose_action(&game, &game.legal_actions());
+    assert!(matches!(action, Action::ExpandArena { .. }), "expected an expansion, got {action:?}");
+}

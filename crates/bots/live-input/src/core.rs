@@ -665,6 +665,8 @@ pub struct Core {
     countered: HashSet<(u32, usize)>,
     /// The noble moves of the last choice, best first.
     dice_lines: Vec<Action>,
+    /// The offers of the last choice, best first.
+    offer_lines: Vec<Action>,
 }
 
 impl Core {
@@ -679,6 +681,7 @@ impl Core {
             pending: None,
             countered: HashSet::new(),
             dice_lines: vec![],
+            offer_lines: vec![],
         }
     }
 
@@ -739,6 +742,15 @@ impl Core {
         let mut tickets = pl.season_tickets;
         let mut expansions = pl.arena.len.saturating_sub(start_len);
         let mut programs = pl.programs.iter().filter(|q| game.rules().programs.for_sale.contains(&q.id)).count();
+        // The biggest events need the whole arena: once the rounds left are just
+        // enough to finish it, nothing else comes first.
+        let chances = game.rules().num_rounds - game.round() + remaining - 1;
+        if pl.arena.len < max_sq
+            && (max_sq - pl.arena.len) as u32 >= chances
+            && let Some(a) = expansion(game, me, legal)
+        {
+            return a;
+        }
         for step in p.plan.chars() {
             match step {
                 'L' => {
@@ -1026,7 +1038,7 @@ impl Core {
             }
         }
         let refused = refused_offers(game);
-        let mut best: Option<Candidate> = None;
+        let mut found: Vec<Candidate> = Vec::new();
         for q in game.players().iter().filter(|q| q.id != me) {
             let their_ctx = Ctx::answering(&p, game, q.id);
             let their_base = plan_value(&their_ctx, game, &q.assets);
@@ -1097,33 +1109,51 @@ impl Core {
                             continue;
                         }
                         let score = my_gain + 0.5 * their_gain.min(2.0);
-                        if best.as_ref().is_none_or(|b| score > b.0) {
-                            best = Some((score, q.id, give.clone(), get.clone(), coins));
-                        }
+                        found.push((score, q.id, give.clone(), get.clone(), coins));
                     }
                 }
             }
         }
-        let Some((_, to, give, get, coins)) = best else { return Action::EndTrading };
-        self.tried.insert((game.round(), turn, to.0, give.clone(), get.clone(), coins));
+        found.sort_by(|a, b| b.0.total_cmp(&a.0)); // stable: the first of equals stays first
+        // The best price of each exchange of tokens.
+        let mut lines: Vec<Candidate> = Vec::new();
+        for c in found {
+            if lines.len() >= p.lookahead_swaps.max(1) {
+                break;
+            }
+            if !lines.iter().any(|l| (l.1, &l.2, &l.3) == (c.1, &c.2, &c.3)) {
+                lines.push(c);
+            }
+        }
+        self.offer_lines = lines
+            .into_iter()
+            .map(|(_, to, give, get, coins)| Action::ProposeTrade {
+                to,
+                terms: TradeTerms {
+                    give: give.into_iter().collect(),
+                    give_coins: (-coins).max(0) as u32,
+                    receive: get.into_iter().collect(),
+                    receive_coins: coins.max(0) as u32,
+                },
+            })
+            .filter(|a| game.is_legal(a))
+            .collect();
+        self.offer_lines.first().cloned().unwrap_or(Action::EndTrading)
+    }
+
+    /// Remembers an offer we are about to make.
+    fn note_offer(&mut self, game: &Game, me: PlayerId, offer: &Action) {
+        let (Phase::Trading { turn, .. }, Action::ProposeTrade { to, terms: t }) = (game.phase(), offer) else { return };
+        let tokens = |s: &Assets| s.iter().flat_map(|(a, n)| std::iter::repeat_n(a, n as usize)).collect::<Vec<_>>();
+        let coins = t.receive_coins as i32 - t.give_coins as i32;
+        self.tried.insert((game.round(), *turn, to.0, tokens(&t.give), tokens(&t.receive), coins));
         if coins == 0 {
             self.offers_made.2 += 1;
         } else {
             self.offers_made.3 += 1;
         }
-        let terms = TradeTerms {
-            give: give.into_iter().collect(),
-            give_coins: (-coins).max(0) as u32,
-            receive: get.into_iter().collect(),
-            receive_coins: coins.max(0) as u32,
-        };
-        let action = Action::ProposeTrade { to, terms };
-        if game.is_legal(&action) {
-            self.pending = Some((to, coins != 0, game.round(), pl.coins, pl.assets.clone()));
-            action
-        } else {
-            Action::EndTrading
-        }
+        let pl = game.player(me);
+        self.pending = Some((*to, coins != 0, game.round(), pl.coins, pl.assets.clone()));
     }
 
     fn respond(&mut self, game: &Game, me: PlayerId, legal: &[Action]) -> Action {
@@ -1351,6 +1381,7 @@ impl Core {
         };
         let a = if legal.contains(&a) || game.is_legal(&a) { a } else { legal[legal.len() - 1].clone() };
         if self.p.lookahead_games == 0 {
+            self.note_offer(game, me, &a);
             return a;
         }
         let luck = self.rng.next_u64();
@@ -1358,13 +1389,16 @@ impl Core {
             self.better_programs(game, me, legal, self.p.lookahead_events)
         } else if self.dice_lines.first() == Some(&a) && self.p.lookahead_kinds.contains('n') {
             self.dice_lines.iter().take(self.p.lookahead_lines).cloned().collect()
+        } else if matches!(a, Action::ProposeTrade { .. }) {
+            self.offer_lines.clone()
         } else {
             vec![]
         };
         let better = second_thoughts(&self.p, game, me, legal, &also, a.clone(), luck);
-        if better != a && matches!(a, Action::ProposeTrade { .. } | Action::CounterTrade { .. }) {
+        if better != a && matches!(a, Action::CounterTrade { .. }) {
             self.pending = None; // that offer was never made
         }
+        self.note_offer(game, me, &better);
         better
     }
 }

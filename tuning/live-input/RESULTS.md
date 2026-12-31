@@ -528,3 +528,10 @@ seeds: +4.17 (se 2.08) against `core` and +8.67 (se 2.01) against `person`, `per
 archived games the 44 noble moves it changes are worth +6.02 win points each (se 2.20).
 
 In WebAssembly a decision takes about 79 ms (90% under 240 ms, at most 482 ms).
+
+## Finishing the arena in time (2026-12-30)
+
+The biggest final events need the whole arena. A bot that couldn't afford its season
+ticket in round 2 (1 to 2% of seats), or that bought an event early, still bought the
+ticket first and never got its last expansion. `invest` now expands first once the
+rounds left are just enough. Average scores in `core` games rise by 0.4 to 0.9.

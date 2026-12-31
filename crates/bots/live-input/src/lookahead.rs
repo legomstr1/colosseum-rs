@@ -26,6 +26,7 @@ fn choices(p: &Params, game: &Game, legal: &[Action], also: &[Action], first: &A
         (Phase::Investing { .. }, Action::BuildLoge | Action::BuySeasonTicket) => kinds.contains('i') && !last_round(game),
         (Phase::Investing { .. }, a) => kinds.contains('i') && !last_round(game) && best_expansion.as_ref() == Some(a),
         (Phase::Producing(_), Action::ProduceEvent { medals: 0, .. }) => kinds.contains('s') && !last_round(game),
+        (Phase::Closing(_), Action::DiscardAsset { .. }) => kinds.contains('d'),
         _ => false,
     };
     // Cashing a medal or ending a phase is no choice of its own.
@@ -42,6 +43,8 @@ fn choices(p: &Params, game: &Game, legal: &[Action], also: &[Action], first: &A
     }
     let mut out = vec![first.clone()];
     out.extend(legal.iter().filter(|a| *a != first && (wanted(a) || also.contains(a))).cloned());
+    // The legal list leaves out trade offers.
+    out.extend(also.iter().filter(|a| *a != first && matches!(a, Action::ProposeTrade { .. })).cloned());
     out
 }
 
@@ -74,9 +77,14 @@ pub(crate) fn second_thoughts(p: &Params, game: &Game, me: PlayerId, legal: &[Ac
         // Slow, and small next to the choice at hand.
         dice_after_show: false,
         dice_medal_moves: false,
+        offers_per_turn: 0,
+        money_offers_per_turn: 0,
+        ..p.clone()
+    };
+    let trading = Params {
         offers_per_turn: p.offers_per_turn.min(p.lookahead_offers),
         money_offers_per_turn: p.money_offers_per_turn.min(p.lookahead_offers),
-        ..p.clone()
+        ..plain.clone()
     };
     let mut results: Vec<Vec<f64>> = vec![vec![]; left.len()];
     // Paired by luck: the mean gain over our own choice and its standard error.
@@ -89,8 +97,9 @@ pub(crate) fn second_thoughts(p: &Params, game: &Game, me: PlayerId, legal: &[Ac
     let (mut done, step) = (0, (p.lookahead_games / 4).max(4));
     while done < p.lookahead_games {
         for g in done..done + step {
+            let bots = if g % 4 < p.lookahead_trading { &trading } else { &plain };
             for (i, a) in left.iter().enumerate() {
-                results[i].push(play_out(&plain, game, a, me, luck.wrapping_add(g as u64)));
+                results[i].push(play_out(bots, game, a, me, luck.wrapping_add(g as u64)));
             }
         }
         done += step;
