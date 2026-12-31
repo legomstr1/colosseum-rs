@@ -1068,10 +1068,18 @@ impl Core {
                     let Some(after) = with(mine, get, give) else { continue };
                     let Some(theirs) = with(&q.assets, give, get) else { continue };
                     let hands = [(me, &after), (q.id, &theirs)];
+                    // The most coins either side could still get, for an early no.
+                    let most = |ok: bool, purse: u32| if ok { p.price_ladder.iter().copied().filter(|&c| c <= purse).max().unwrap_or(0) as f64 } else { 0.0 };
                     let my_stars = star_points(&ctx, game, &hands) - stars_now.0;
-                    let their_stars = star_points(&their_ctx, game, &hands) - stars_now.1;
                     let my_tok = plan_value(&ctx, game, &after) - base + star_weight(&p, game) * my_stars;
+                    if stakes.net(me, q.id, my_tok + my_cv * most(money && !give.is_empty(), q.coins), p.partner_gain) < p.min_offer_gain {
+                        continue;
+                    }
+                    let their_stars = star_points(&their_ctx, game, &hands) - stars_now.1;
                     let their_tok = plan_value(&their_ctx, game, &theirs) - their_base + star_weight(&p, game) * their_stars;
+                    if their_tok + their_cv * most(money && !get.is_empty(), pl.coins) < p.partner_gain {
+                        continue;
+                    }
                     let (gives_up, gets_back) = (get.iter().copied().collect(), give.iter().copied().collect());
                     let their_overpay = overpay(&their_ctx, game, &gives_up, &gets_back, 0, their_stars);
                     // Coins I receive (negative: I pay). Pure swaps first,
@@ -1301,8 +1309,8 @@ impl Core {
             .any(|a| matches!(a, Action::MoveNoble { .. } | Action::MoveNobleCombined { .. }));
         if dice_moves {
             let shows = (self.p.dice_after_show && !final_round).then(|| ShowWorth::new(&self.p, game, me));
-            let goal = DiceGoal { medal_moves: self.p.dice_medal_moves, medal_weight: self.p.dice_medal_weight, rivals: RivalNobles::new(&self.p, game, me), shows };
-            let mut lines = dice_lines(game, me, final_round, 2, &goal);
+            let goal = DiceGoal { medal_moves: self.p.dice_medal_moves, medal_weight: self.p.dice_medal_weight, rivals: RivalNobles::new(&self.p, game, me), shows, known: RefCell::default() };
+            let mut lines = dice_lines(&game.without_history(), me, final_round, 2, &goal);
             lines.sort_by(|a, b| b.0.total_cmp(&a.0)); // stable: the first of equals stays first
             self.dice_lines = lines.into_iter().map(|(_, a)| a).collect();
             return self.dice_lines.first().expect("dice moves are legal").clone();
@@ -1700,6 +1708,9 @@ struct DiceGoal<'a> {
     rivals: RivalNobles,
     /// Judge shows as when choosing one, not just by their spectators.
     shows: Option<ShowWorth<'a>>,
+    /// Values already worked out, by where the nobles stand and our medals:
+    /// the two dice often lead to the same place in either order.
+    known: RefCell<Vec<(Vec<u8>, f64)>>,
 }
 
 fn dice_value(game: &Game, me: PlayerId, final_round: bool, goal: &DiceGoal) -> f64 {
@@ -1766,7 +1777,13 @@ fn best_dice_line(game: &Game, me: PlayerId, final_round: bool, depth: u32, goal
     let still_rolling = matches!(game.phase(), Phase::Producing(pr) if pr.used.iter().any(|u| !u))
         && game.current_player() == Some(me);
     if depth == 0 || !still_rolling {
-        return dice_value(game, me, final_round, goal) - goal.rivals.cost(game);
+        let place: Vec<u8> = game.nobles().iter().map(|n| n.position).chain([game.player(me).medals as u8]).collect();
+        if let Some(&(_, v)) = goal.known.borrow().iter().find(|(p, _)| *p == place) {
+            return v;
+        }
+        let v = dice_value(game, me, final_round, goal) - goal.rivals.cost(game);
+        goal.known.borrow_mut().push((place, v));
+        return v;
     }
     dice_lines(game, me, final_round, depth, goal).into_iter().map(|(v, _)| v).fold(f64::NEG_INFINITY, f64::max)
 }

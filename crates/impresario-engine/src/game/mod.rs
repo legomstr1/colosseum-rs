@@ -330,6 +330,14 @@ impl Game {
         game
     }
 
+    /// This game with its history forgotten, for trying out many moves from
+    /// one position: copies of it are cheap.
+    pub fn without_history(&self) -> Self {
+        let mut game = self.clone();
+        game.history = Vec::new();
+        game
+    }
+
     // ---- Queries -------------------------------------------------------
 
     pub fn config(&self) -> &GameConfig {
