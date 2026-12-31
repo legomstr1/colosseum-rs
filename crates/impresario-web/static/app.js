@@ -55,7 +55,7 @@ let showLog = false;
 let showSupply = false; // the panel under the Supply button; stays open while playing
 let logSeen = 0; // log entries before this index have been seen in the drawer
 let ringObserver = null;
-let odds = null; // the replay's win chances (see startOdds)
+let odds = null; // the replay's win chances (see runOdds)
 let replaySeq = 0; // discards step views that arrive after a newer request
 // Move-by-move playback of what the server just applied (see playTrail).
 const SPEEDS = { slow: 1800, normal: 1050, fast: 520, off: 0 };
@@ -844,7 +844,7 @@ async function undo() {
 async function enterReplay() {
   closeOdds();
   // In an online game still being played they would be advice.
-  if (!view.online || view.game_over) odds = { seen: new Map(), shown: null, pool: null };
+  if (!view.online || view.game_over) odds = { seen: new Map(), pool: null, order: null, busy: new Set() };
   // Start one move back from now, so the first thing on screen is a change.
   await gotoStep(Math.max(0, view.history_len - 1));
 }
@@ -857,25 +857,32 @@ async function gotoStep(step) {
     if (seq !== replaySeq) return;
     lastMoves = {}; // as of this step, not the live game: from the log
     view = v;
+    scrubStep = null;
     ui = freshUi();
     showPrograms = false;
     logSeen = view.log.length;
+    const held = document.activeElement?.id === 'wchart';
     render();
-    startOdds(seq);
+    if (held) document.getElementById('wchart')?.focus({ preventScroll: true });
+    runOdds();
   } catch (e) {
     toast(e.message);
   }
 }
 
 // ---------- the replay's win chances ----------
-// The strip under the replay bar: how often each player wins when bots play
-// the position out with new luck. It sharpens as finishes come in, a few at a
-// time, until there are ODDS_GAMES or the replay moves on.
-const ODDS_GAMES = 400;
-const ODDS_BATCH = 4;
-const ODDS_FIRST = 16; // finishes before the strip moves: fewer would jump about
+// The chart is the replay's scrubber. Its lines are how often each player wins
+// when bots play a position out with new luck. They are worked out while the
+// replay is open: first the position on screen and the start of every phase,
+// then every move, then the same again with more finishes. A finish number
+// always gets the same luck, so moves compare fairly.
+const ODDS_GAMES = 400; // finishes for the position on screen
+const ODDS_LEVELS = [32, 96, 192]; // finishes for the rest of the line
+const ODDS_SHOWN = 16; // finishes before a point is drawn: fewer would jump about
+let scrubStep = null; // where a drag on the chart is, until it's let go
 
 function closeOdds() {
+  scrubStep = null;
   odds?.pool?.then((p) => p.close()).catch(() => {});
   odds = null;
 }
@@ -887,62 +894,205 @@ async function openOddsPool(id) {
   return { lanes: 1, run, close: () => {} };
 }
 
-async function startOdds(seq) {
+const tallyAt = (step) => {
+  if (!odds.seen.has(step)) odds.seen.set(step, { wins: view.players.map(() => 0), games: 0, next: 0 });
+  return odds.seen.get(step);
+};
+const shares = (step) => {
+  const t = odds?.seen.get(step);
+  return t && t.games >= ODDS_SHOWN ? t.wins.map((w) => w / t.games) : null;
+};
+
+// Every move, spread out first: each round of them halves the gaps.
+function spreadSteps(total) {
+  const seen = new Set();
+  for (let gap = 64; gap >= 1; gap /= 2) for (let s = 0; s <= total; s += gap) seen.add(s);
+  return seen.add(total);
+}
+
+// The next batch for a lane. The first one stays on the position on screen
+// until it is as sharp as it gets; with only one, the line comes first.
+function nextOdds(lane, lanes) {
+  const { step, total, marks } = view.replay;
+  const want = (steps, games) => {
+    for (const s of steps) {
+      const t = tallyAt(s);
+      if (t.next < games) return [s, t];
+    }
+    return null;
+  };
+  const here = (games) => want([step], games);
+  const line = () => {
+    const starts = [...marks.map((m) => m.step), total];
+    let job = want(starts, ODDS_LEVELS[0]);
+    for (const games of ODDS_LEVELS) job ||= want(odds.order, games);
+    return job;
+  };
+  if (lane === 0 && lanes > 1) return here(ODDS_GAMES) || line();
+  return here(ODDS_LEVELS[0]) || line() || here(ODDS_GAMES);
+}
+
+// Puts every idle lane to work.
+async function runOdds() {
   const o = odds;
-  if (!o) return;
-  const step = view.replay.step;
-  if (view.game_over) {
-    showOdds(view.players.map((_, i) => (i === view.ranking[0] ? 1 : 0)));
-    return;
-  }
-  if (!o.seen.has(step)) o.seen.set(step, { wins: view.players.map(() => 0), games: 0, next: 0 });
-  const tally = o.seen.get(step);
-  const current = () => o === odds && seq === replaySeq;
-  const show = () => { if (current() && tally.games >= ODDS_FIRST) showOdds(tally.wins.map((w) => w / tally.games)); };
-  show();
+  if (!o || !view.replay) return;
+  o.order ||= [...spreadSteps(view.replay.total)];
   try {
-    o.pool ??= openOddsPool(view.id);
+    o.pool ||= openOddsPool(view.id);
     const pool = await o.pool;
     await Promise.all(Array.from({ length: pool.lanes }, async (_, lane) => {
-      while (current() && tally.next < ODDS_GAMES) {
+      if (o.busy.has(lane)) return;
+      o.busy.add(lane);
+      while (o === odds && view.replay) {
+        const job = nextOdds(lane, pool.lanes);
+        if (!job) break;
+        const [step, tally] = job;
         const from = tally.next;
-        tally.next += ODDS_BATCH;
-        const { wins } = await pool.run(lane, step, from, ODDS_BATCH);
+        const games = pool.lanes > 1 && step !== view.replay.step ? 8 : 4;
+        tally.next += games;
+        const { wins } = await pool.run(lane, step, from, games);
         wins.forEach((w, i) => { tally.wins[i] += w; });
-        tally.games += ODDS_BATCH;
-        show();
+        tally.games += games;
+        queueChart();
       }
+      o.busy.delete(lane);
     }));
   } catch (e) {
     if (o !== odds) return;
     closeOdds();
-    document.getElementById('odds')?.remove();
+    drawChart();
     toast(`Win chances aren't available: ${e.message}`);
   }
 }
 
-function showOdds(share) {
-  odds.shown = share;
-  const strip = document.getElementById('odds');
-  if (!strip) return;
-  strip.setAttribute('aria-label', oddsLabel(share));
-  share.forEach((s, i) => {
-    const el = strip.children[i];
-    el.style.width = `${100 * s}%`;
-    el.title = `${pName(i)} ${percent(s)}`;
-    el.textContent = s >= 0.07 ? percent(s) : '';
-  });
+let chartQueued = false;
+function queueChart() {
+  if (chartQueued) return;
+  chartQueued = true;
+  requestAnimationFrame(() => { chartQueued = false; drawChart(); });
 }
 
+const CHART_PAD = 8;
 const percent = (s) => `${Math.round(100 * s)}%`;
-const oddsLabel = (share) => `Win chances: ${share.map((s, i) => `${pName(i)} ${percent(s)}`).join(', ')}`;
 
-function oddsStrip() {
-  if (!odds) return '';
-  const share = odds.shown || view.players.map(() => 0);
-  const parts = share.map((s, i) => `<span style="--pc:${pColor(i)};width:${100 * s}%" title="${esc(pName(i))} ${percent(s)}">${s >= 0.07 ? percent(s) : ''}</span>`);
-  return `<div class="odds" id="odds" role="img" aria-label="${esc(odds.shown ? oddsLabel(share) : 'Win chances')}">${parts.join('')}</div>`;
+function drawChart() {
+  const box = document.getElementById('wchart');
+  if (!box || !view?.replay) return;
+  const { total, marks } = view.replay;
+  const cur = scrubStep ?? view.replay.step;
+  const w = box.clientWidth;
+  const h = box.clientHeight;
+  const top = 20;
+  const x = (s) => CHART_PAD + (s / total) * (w - 2 * CHART_PAD);
+  const y = (v) => top + (1 - v) * (h - top - 3);
+  const line = (x1, y1, x2, y2, cls) => `<line class="${cls}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+
+  // Rounds are heavy lines with their number; the phases inside them faint ones.
+  const spans = marks.map((m, k) => ({ ...m, end: marks[k + 1]?.step ?? total })).filter((m) => m.end > m.step);
+  const rounds = [];
+  spans.forEach((p) => {
+    const last = rounds[rounds.length - 1];
+    if (last?.round === p.round) last.end = p.end; else rounds.push({ round: p.round, step: p.step, end: p.end });
+  });
+  let svg = odds ? [0, .25, .5, .75, 1].map((v) => line(CHART_PAD, y(v), w - CHART_PAD, y(v), 'grid')).join('') : '';
+  svg += spans.map((p) => (rounds.some((r) => r.step === p.step) ? '' : line(x(p.step), top, x(p.step), y(0), 'phase'))).join('');
+  svg += rounds.map((r) => {
+    const room = x(r.end) - x(r.step);
+    const label = room > 58 ? `Round ${r.round}` : room > 20 ? `R${r.round}` : '';
+    return `${line(x(r.step), 2, x(r.step), y(0), 'round')}<text class="rname" x="${x(r.step) + 6}" y="12">${label}</text>`;
+  }).join('');
+
+  if (odds) {
+    const points = [];
+    for (let s = 0; s <= total; s++) {
+      const share = shares(s);
+      if (share) points.push([s, share]);
+    }
+    view.players.forEach((_, i) => {
+      const d = (list) => list.map(([s, v], k) => `${k ? 'L' : 'M'}${x(s).toFixed(1)} ${y(v[i]).toFixed(1)}`).join('');
+      // The line is split at the playhead and fades past it.
+      const after = points.findIndex(([s]) => s >= cur);
+      let past = points;
+      let ahead = [];
+      if (after >= 0) {
+        const [s1, v1] = points[after];
+        const [s0, v0] = points[after - 1] || points[after];
+        const f = s1 === s0 ? 1 : (cur - s0) / (s1 - s0);
+        const here = cur >= s0 ? [cur, v1.map((v, k) => v0[k] + f * (v - v0[k]))] : null;
+        past = here ? [...points.slice(0, after), here] : [];
+        ahead = here ? [here, ...points.slice(after)] : points;
+      }
+      svg += `<path class="odds-line" style="--pc:${pColor(i)}" d="${d(past)}"/><path class="odds-line ahead" style="--pc:${pColor(i)}" d="${d(ahead)}"/>`;
+    });
+    svg += `<text class="half" x="${w - 10}" y="${y(.5) - 3}">50%</text>`;
+  }
+
+  const share = shares(cur);
+  svg += line(x(cur), 0, x(cur), h, 'head') + `<circle class="knob" cx="${x(cur)}" cy="7" r="7"/>`;
+  if (share) svg += share.map((v, i) => `<circle class="odds-dot" style="--pc:${pColor(i)}" cx="${x(cur)}" cy="${y(v)}" r="4"/>`).join('');
+  box.innerHTML = `<svg width="${w}" height="${h}" aria-hidden="true">${svg}</svg>`;
+  box.setAttribute('aria-valuenow', cur);
+  box.setAttribute('aria-valuetext', `Move ${cur} of ${total}${share ? `. Win chances: ${share.map((v, i) => `${pName(i)} ${percent(v)}`).join(', ')}` : ''}`);
+  const key = document.getElementById('wkey');
+  if (key) {
+    key.innerHTML = view.players.map((_, i) => `<span><span class="dot" style="--pc:${pColor(i)}"></span>${esc(pName(i))} <b>${share ? percent(share[i]) : '–'}</b></span>`).join('');
+  }
 }
+
+// Which move is under the pointer, and the phase it's in.
+function chartStep(box, clientX) {
+  const r = box.getBoundingClientRect();
+  const f = (clientX - r.left - CHART_PAD) / (r.width - 2 * CHART_PAD);
+  return Math.round(Math.max(0, Math.min(1, f)) * view.replay.total);
+}
+
+function chartTip(box, clientX) {
+  const tip = document.getElementById('wtip');
+  const step = chartStep(box, clientX);
+  const mark = view.replay.marks.filter((m) => m.step <= step).pop();
+  const share = shares(step);
+  const where = mark.phase === 'GameOver' ? 'Game over' : `Round ${mark.round} · ${mark.phase}`;
+  const rows = share ? share.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0])
+    .map(([v, i]) => `<div><span><span class="dot" style="--pc:${pColor(i)}"></span>${esc(pName(i))}</span><b>${percent(v)}</b></div>`).join('') : '';
+  tip.innerHTML = `<b>${where}</b> <span class="muted">· move ${step}</span>${rows}`;
+  tip.hidden = false;
+  const r = box.getBoundingClientRect();
+  const at = clientX - r.left;
+  tip.style.left = `${at + 14 + tip.offsetWidth > r.width ? at - 14 - tip.offsetWidth : at + 14}px`;
+}
+
+// Drag or click to move the replay; the position loads when it's let go.
+document.addEventListener('pointerdown', (e) => {
+  const box = e.target.closest('#wchart');
+  if (!box || e.button !== 0) return;
+  e.preventDefault();
+  box.focus({ preventScroll: true });
+  const move = (ev) => {
+    scrubStep = chartStep(box, ev.clientX);
+    const label = document.getElementById('replay-label');
+    if (label) label.textContent = `Move ${scrubStep} / ${view.replay.total}`;
+    drawChart();
+  };
+  const done = (ev) => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', done);
+    removeEventListener('pointercancel', done);
+    // The playhead stays where it was dropped while that position loads.
+    if (ev.type === 'pointerup' && view?.replay && scrubStep !== view.replay.step) { gotoStep(scrubStep); return; }
+    scrubStep = null;
+    if (view) render();
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', done);
+  addEventListener('pointercancel', done);
+  move(e);
+});
+document.addEventListener('pointermove', (e) => {
+  const box = e.target.closest?.('#wchart');
+  if (box && view?.replay) chartTip(box, e.clientX);
+  else { const tip = document.getElementById('wtip'); if (tip) tip.hidden = true; }
+});
+addEventListener('resize', () => queueChart());
 
 async function exitReplay() {
   closeOdds();
@@ -987,16 +1137,19 @@ function replayBar() {
     ${b('|◀', 'Start (Home)', () => gotoStep(0), r.step > 0)}
     ${b('◀◀', 'Previous phase (Shift+←)', () => phaseJump(-1), r.step > 0)}
     ${b('◀', 'Previous move (←)', () => gotoStep(r.step - 1), r.step > 0)}
-    <input type="range" id="replay-range" min="0" max="${r.total}" value="${r.step}" aria-label="Move">
     ${b('▶', 'Next move (→)', () => gotoStep(r.step + 1), r.step < r.total)}
     ${b('▶▶', 'Next phase (Shift+→)', () => phaseJump(1), r.step < r.total)}
     ${b('▶|', 'Latest (End)', () => gotoStep(r.total), r.step < r.total)}
     <span class="rlabel" id="replay-label">Move ${r.step} / ${r.total}</span><span class="muted">${ph}</span>
+    ${odds ? '<div class="wkey" id="wkey"></div>' : ''}
     <span class="spacer"></span>
     ${b('Play from here', 'Start a new game from this position (the original is kept)', playFromHere, r.step < r.total)}
     <button class="btn small primary" data-h="${on(exitReplay)}" title="Back to the live game (Esc)">Back to game</button>
     <div class="ract">${move(r.last, 'Last:')}${r.last && r.next ? '<span class="spacer"></span>' : ''}${move(r.next, 'Next:')}</div>
-    ${oddsStrip()}
+    <div class="wwrap">
+      <div class="wchart${odds ? '' : ' bare'}" id="wchart" role="slider" tabindex="0" aria-label="Move" aria-valuemin="0" aria-valuemax="${r.total}" aria-valuenow="${r.step}"></div>
+      <div class="wtip" id="wtip" hidden></div>
+    </div>
   </div>`;
 }
 // The two shops open at any time, whoever's turn it is.
@@ -2045,6 +2198,7 @@ function render() {
   });
   ringObserver.observe(ring);
   drawRing();
+  drawChart();
   const log = document.getElementById('log');
   if (log) log.scrollTop = log.scrollHeight;
 }
@@ -2067,8 +2221,7 @@ for (const [type, there] of [['mouseover', true], ['focusin', true], ['mouseout'
 
 document.addEventListener('input', (e) => {
   if (e.target.id === 'seed') { setup.seed = e.target.value; return; }
-  if (e.target.id === 'pname') { if (e.target.value.trim()) saveName(e.target.value.trim()); return; }
-  if (e.target.id === 'replay-range') document.getElementById('replay-label').textContent = `Move ${e.target.value} / ${view.replay.total}`;
+  if (e.target.id === 'pname') { if (e.target.value.trim()) saveName(e.target.value.trim()); }
 });
 
 document.addEventListener('change', (e) => {
@@ -2079,7 +2232,6 @@ document.addEventListener('change', (e) => {
     else setup.houseRules = [...setup.houseRules.filter((id) => id !== house), ...(e.target.checked ? [house] : [])];
     return;
   }
-  if (e.target.id === 'replay-range') { gotoStep(Number(e.target.value)); return; }
   if (e.target.id === 'shuffle') {
     const o = window.impresarioOnline;
     if (o) o.setShuffle(e.target.checked); else setup.shuffle = e.target.checked;

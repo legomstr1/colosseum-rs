@@ -8,6 +8,8 @@
   --bg: #fffdf8;
   --soft: #f6f0e4;
   --line: #e5dccb;
+  --phase-line: #dbd0b9;
+  --round-line: #8d8069;
   --line-strong: #d3c6ad;
   --ink: #1d2027;
   --muted: #7a7264;
@@ -66,6 +68,8 @@
   --bg: #1b1c1e;
   --soft: #27292c;
   --line: #2e3033;
+  --phase-line: #383b3f;
+  --round-line: #83878e;
   --line-strong: #45484d;
   --ink: #f3f4f5;
   --muted: #a0a4ab;
@@ -657,13 +661,30 @@ button.plist-row:hover { background: var(--soft); box-shadow: inset 0 0 0 1.5px 
 .gamebtns { display: flex; gap: 6px; }
 .replay { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 12px; background: var(--bg); border: 1.5px solid var(--gold); }
 .replay .rlabel { font-weight: 650; white-space: nowrap; }
-.replay input[type=range] { flex: 1; min-width: 140px; accent-color: var(--gold); }
 .replay .ract { display: flex; align-items: center; gap: 6px; min-width: 0; flex-basis: 100%; font-size: 13px; color: var(--muted); }
 .replay .ract b { color: var(--ink); font-weight: 600; }
 .replay .ract .who-chip { flex: none; }
-.odds { flex-basis: 100%; display: flex; height: 22px; border-radius: 7px; overflow: hidden; background: var(--soft); }
-.odds span { background: var(--pc); color: #fff; font-size: 12px; font-weight: 700; line-height: 22px; text-align: center; white-space: nowrap; overflow: hidden; transition: width .35s ease; }
-@media (prefers-reduced-motion: reduce) { .odds span { transition: none; } }
+.wwrap { flex-basis: 100%; position: relative; min-width: 0; }
+.wchart { height: clamp(120px, 22vh, 200px); cursor: pointer; touch-action: pan-y; user-select: none; overflow: hidden; border-radius: 6px; }
+.wchart.bare { height: 44px; }
+.wchart svg { display: block; }
+.wchart .grid { stroke: var(--line); }
+.wchart .phase { stroke: var(--phase-line); }
+.wchart .round { stroke: var(--round-line); stroke-width: 2; }
+.wchart .head { stroke: var(--gold); stroke-width: 2; }
+.wchart .knob { fill: var(--gold); }
+.wchart text { fill: var(--muted); font-size: 11px; }
+.wchart .rname { fill: var(--ink); font-weight: 700; }
+.wchart .half { text-anchor: end; }
+.wchart .odds-line { fill: none; stroke: var(--pc); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.wchart .odds-line.ahead { opacity: .3; }
+.wchart .odds-dot { fill: var(--pc); stroke: var(--bg); stroke-width: 2; }
+.wkey { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-left: 10px; font-size: 13px; }
+.wkey > span { display: inline-flex; align-items: center; gap: 6px; }
+.wkey b, .wtip b { font-variant-numeric: tabular-nums; }
+.wtip { position: absolute; top: 18px; z-index: 30; pointer-events: none; padding: 7px 10px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line-strong); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); font-size: 12.5px; white-space: nowrap; }
+.wtip div { display: flex; justify-content: space-between; gap: 12px; }
+.wtip div > span { display: inline-flex; align-items: center; gap: 6px; }
 .loadfile { display: none; }
 .fb { width: min(460px, calc(100% - 32px)); max-height: calc(100% - 32px); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--ink); }
 .fb::backdrop { background: var(--scrim); }
