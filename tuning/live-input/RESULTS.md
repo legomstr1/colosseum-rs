@@ -535,3 +535,25 @@ The biggest final events need the whole arena. A bot that couldn't afford its se
 ticket in round 2 (1 to 2% of seats), or that bought an event early, still bought the
 ticket first and never got its last expansion. `invest` now expands first once the
 rounds left are just enough. Average scores in `core` games rise by 0.4 to 0.9.
+
+## Rivals who trade as they have so far (2026-12-31)
+
+Playouts had no trading at all, which misjudged many auctions and trades. Letting every
+seat trade like a bot helps against `core` (+9.75, se 3.06, 400 games) but not against
+`person`, `person`, `core` (-1.75, se 3.16; with trading in half the playouts +8.75, se
+2.85, and -5.00, se 2.86). In 23 archived games people make an offer in 33% of their
+trading turns (bots 72%) and take 101 of 347 offers the bot would take.
+
+Now a rival trades in a playout only with the chance it has shown so far
+(`lookahead_openness` 1: its turns with an offer and the offers it didn't refuse, plus
+one imagined yes and no). With that and looking ahead for discards (kind `d`), 600 games
+per field on new seeds: +3.83 (se 2.51) against `core` and +5.50 (se 2.46) against
+`person`, `person`, `core`. In the archived games the 363 choices it changes are worth
++5.69 win points each (se 0.64), against 485 at +2.68 (se 0.54) without trading.
+Discards alone: +0.00 (se 1.23) and +2.00 (se 1.11), 400 games. Weighing four offers
+instead of one (`lookahead_swaps`) added next to nothing.
+
+Playouts are 2.4 times faster with the same moves: hopeless offers are dropped before
+they are priced, noble moves are tried on a copy without history and each landing place
+is valued once, and moves taken from the legal list aren't checked again. In WebAssembly
+a decision takes about 113 ms (90% under 328 ms, at most 648 ms).

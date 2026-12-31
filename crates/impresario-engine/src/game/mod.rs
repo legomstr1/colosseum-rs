@@ -548,6 +548,15 @@ impl Game {
         Ok(self.perform(action))
     }
 
+    /// `apply` without the check, for an action just taken from
+    /// [`Game::legal_actions`] or passed by [`Game::is_legal`]. The check costs
+    /// as much as listing the actions again, which adds up when playing
+    /// thousands of games out.
+    pub fn apply_known_legal(&mut self, action: Action) -> Vec<GameEvent> {
+        debug_assert!(self.is_legal(&action), "{action:?}");
+        self.perform(action)
+    }
+
     /// Like [`Game::apply`], for a move from a saved game: it also takes
     /// moves that were legal when the game was played and aren't any more.
     pub fn apply_saved(&mut self, action: Action) -> Result<Vec<GameEvent>, IllegalAction> {

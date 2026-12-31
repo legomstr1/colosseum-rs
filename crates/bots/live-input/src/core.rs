@@ -527,13 +527,13 @@ struct Stakes<'a> {
 }
 
 impl<'a> Stakes<'a> {
-    fn new(p: &'a Params, game: &Game) -> Self {
+    fn new(p: &'a Params, game: &Game, outlooks: &Outlooks) -> Self {
         let finals = if last_round(game) && p.final_win_weight > 0.0 {
             game.players()
                 .iter()
                 .map(|q| {
                     let now: u32 = game.nobles_in_arena(q.id).iter().map(|&i| game.rules().noble_value(game.nobles()[i].kind)).sum();
-                    let (mean, var) = dice_outlook(game, q.id);
+                    let (mean, var) = known_outlook(game, q.id, outlooks);
                     (best_final_total(game, q.id) as f64 - now as f64 + mean, var)
                 })
                 .collect()
@@ -565,6 +565,22 @@ impl<'a> Stakes<'a> {
         let change = self.win_chance(me, &[(me, mine), (them, theirs)]) - self.win_chance(me, &[]);
         mine + self.p.final_win_weight * change
     }
+}
+
+/// `dice_outlook`, remembering the last few.
+fn known_outlook(game: &Game, who: PlayerId, outlooks: &Outlooks) -> (f64, f64) {
+    let q = game.player(who);
+    let key: Vec<u8> = game.nobles().iter().map(|n| n.position).chain([q.arena.start, q.arena.len, q.loge as u8]).collect();
+    if let Some((_, outlook)) = outlooks.borrow().iter().find(|(k, _)| *k == key) {
+        return *outlook;
+    }
+    let outlook = dice_outlook(game, who);
+    let mut known = outlooks.borrow_mut();
+    if known.len() >= 8 {
+        known.clear();
+    }
+    known.push((key, outlook));
+    outlook
 }
 
 /// Mean and variance of the points `who` gets from nobles, and from medals
@@ -646,6 +662,8 @@ type OfferKey = (u32, usize, usize, Vec<Asset>, Vec<Asset>, i32);
 /// (score, partner, tokens given, tokens asked, coins received).
 type Candidate = (f64, PlayerId, Vec<Asset>, Vec<Asset>, i32);
 
+type Outlooks = RefCell<Vec<(Vec<u8>, (f64, f64))>>;
+
 /// The heuristic player.
 pub struct Core {
     pub(crate) p: Params,
@@ -663,6 +681,9 @@ pub struct Core {
     pending: Option<(PlayerId, bool, u32, u32, Assets)>,
     /// (round, player) whose offers we already countered.
     countered: HashSet<(u32, usize)>,
+    /// What each player's dice may bring in the final round, by where the
+    /// nobles stand and the player's arena. It stays the same while trading.
+    outlooks: Outlooks,
     /// The noble moves of the last choice, best first.
     dice_lines: Vec<Action>,
     /// The offers of the last choice, best first.
@@ -680,6 +701,7 @@ impl Core {
             money_log: Vec::new(),
             pending: None,
             countered: HashSet::new(),
+            outlooks: Outlooks::default(),
             dice_lines: vec![],
             offer_lines: vec![],
         }
@@ -1026,7 +1048,7 @@ impl Core {
         let mine = &pl.assets;
         let base = plan_value(&ctx, game, mine);
         let my_cv = coin_value(&ctx, game);
-        let stakes = Stakes::new(&p, game);
+        let stakes = Stakes::new(&p, game, &self.outlooks);
 
         // Token parts: (give, get) with give empty, one, or two of a type and
         // get empty or one token.
@@ -1194,7 +1216,7 @@ impl Core {
         let hands = [(me, &after), (offer.from, &theirs)];
         let their_ctx = Ctx::new(&p, game, offer.from);
         let mine_gain = trade_gain(&ctx, game, &hands, coins);
-        let gain = Stakes::new(&p, game).net(me, offer.from, mine_gain, trade_gain(&their_ctx, game, &hands, -coins));
+        let gain = Stakes::new(&p, game, &self.outlooks).net(me, offer.from, mine_gain, trade_gain(&their_ctx, game, &hands, -coins));
         let w = ctx.w;
         let weigh = |s: &Assets| s.iter().map(|(a, n)| n as f64 * w[a.index()]).sum::<f64>();
         let fair = weigh(&t.give) - weigh(&t.receive);
@@ -1254,7 +1276,7 @@ impl Core {
         };
         // They may overpay as much as they offered to themselves.
         let limit = p.max_overpay.max(overpay(their_ctx, game, &t.give, &t.receive, coins, 0.0));
-        let stakes = Stakes::new(p, game);
+        let stakes = Stakes::new(p, game, &self.outlooks);
         let mut best: Option<(f64, TradeTerms)> = None;
         for get in gets.iter().filter(|g| them.assets.contains_all(g)) {
             for give in &gives {
@@ -1713,6 +1735,32 @@ struct DiceGoal<'a> {
     known: RefCell<Vec<(Vec<u8>, f64)>>,
 }
 
+impl DiceGoal<'_> {
+    fn value_at(&self, place: &[u8]) -> Option<f64> {
+        self.known.borrow().iter().find(|(p, _)| p == place).map(|k| k.1)
+    }
+}
+
+/// Where the nobles stand, and our medals.
+fn place(game: &Game, me: PlayerId) -> Vec<u8> {
+    game.nobles().iter().map(|n| n.position).chain([game.player(me).medals as u8]).collect()
+}
+
+/// The `place` a move with the last die leads to.
+fn landing(game: &Game, me: PlayerId, a: &Action) -> Option<Vec<u8>> {
+    let Phase::Producing(pr) = game.phase() else { return None };
+    let (noble, distance) = match *a {
+        Action::MoveNobleCombined { noble, distance } => (noble, distance),
+        Action::MoveNoble { noble, distance, .. } if pr.used.iter().filter(|u| !**u).count() == 1 => (noble, distance),
+        _ => return None,
+    };
+    let mut place = place(game, me);
+    let to = (place[noble] + distance) % game.rules().board.size;
+    place[noble] = to;
+    *place.last_mut()? += game.rules().is_resting_place(to) as u8;
+    Some(place)
+}
+
 fn dice_value(game: &Game, me: PlayerId, final_round: bool, goal: &DiceGoal) -> f64 {
     if final_round {
         // Our turn goes on once the dice are used: a medal can still bring in a
@@ -1777,8 +1825,8 @@ fn best_dice_line(game: &Game, me: PlayerId, final_round: bool, depth: u32, goal
     let still_rolling = matches!(game.phase(), Phase::Producing(pr) if pr.used.iter().any(|u| !u))
         && game.current_player() == Some(me);
     if depth == 0 || !still_rolling {
-        let place: Vec<u8> = game.nobles().iter().map(|n| n.position).chain([game.player(me).medals as u8]).collect();
-        if let Some(&(_, v)) = goal.known.borrow().iter().find(|(p, _)| *p == place) {
+        let place = place(game, me);
+        if let Some(v) = goal.value_at(&place) {
             return v;
         }
         let v = dice_value(game, me, final_round, goal) - goal.rivals.cost(game);
@@ -1793,10 +1841,13 @@ fn best_dice_line(game: &Game, me: PlayerId, final_round: bool, depth: u32, goal
 fn dice_lines(game: &Game, me: PlayerId, final_round: bool, depth: u32, goal: &DiceGoal) -> Vec<(f64, Action)> {
     let moves = game.legal_actions().into_iter().filter(|a| matches!(a, Action::MoveNoble { .. } | Action::MoveNobleCombined { .. }));
     moves
-        .filter_map(|a| {
+        .map(|a| {
+            if let Some(v) = landing(game, me, &a).and_then(|place| goal.value_at(&place)) {
+                return (v, a);
+            }
             let mut next = game.clone();
-            next.apply(a.clone()).ok()?;
-            Some((best_dice_line(&next, me, final_round, depth - 1, goal), a))
+            next.apply_known_legal(a.clone());
+            (best_dice_line(&next, me, final_round, depth - 1, goal), a)
         })
         .collect()
 }
@@ -2152,7 +2203,7 @@ mod tests {
             assert_eq!(answer(before), Action::RejectTrade, "move {moves}");
             // The same deal is refused by a leader it would put at risk.
             let p = Params::default();
-            let mut close = Stakes::new(&p, &game);
+            let mut close = Stakes::new(&p, &game, &Outlooks::default());
             close.finals[0].0 = close.finals[leader.0].0 - 5.0;
             assert!(close.net(leader, PlayerId(0), 1.0, 10.0) < 0.0);
         }

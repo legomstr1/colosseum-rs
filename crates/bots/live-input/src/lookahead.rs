@@ -97,7 +97,7 @@ fn play_out(plain: &Params, game: &Game, first: &Action, me: PlayerId, luck: u64
     let mut next = Some(first.clone());
     while let Some(q) = game.current_player() {
         let a = next.take().unwrap_or_else(|| cores[q.0].choose(&game, &game.legal_actions()));
-        game.apply(a).expect("a legal action");
+        game.apply_known_legal(a);
     }
     let mine = game.player(me).best_score as f64;
     let best = game.players().iter().filter(|q| q.id != me).map(|q| q.best_score).max().unwrap_or(0) as f64;
