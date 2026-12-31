@@ -1016,7 +1016,7 @@ impl Core {
         }
         let swaps_left = self.offers_made.2 < self.p.offers_per_turn;
         let money_left = self.offers_made.3 < self.p.money_offers_per_turn;
-        if !swaps_left && !money_left {
+        if !self.p.trades || (!swaps_left && !money_left) {
             return Action::EndTrading;
         }
         let p = self.p.clone();
@@ -1160,7 +1160,7 @@ impl Core {
         let Phase::Trading { offer: Some(offer), .. } = game.phase() else {
             return Action::EndTrading;
         };
-        if !legal.contains(&Action::AcceptTrade) {
+        if !self.p.trades || !legal.contains(&Action::AcceptTrade) {
             return Action::RejectTrade;
         }
         let t = &offer.terms;

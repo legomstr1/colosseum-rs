@@ -4,6 +4,7 @@
 
 use crate::core::{Core, expansion, last_round};
 use crate::params::Params;
+use impresario_engine::rng::Rng;
 use impresario_engine::{Action, Game, Phase, PlayerId};
 
 /// The other choices worth playing out, `first` (the bot's own) leading.
@@ -48,11 +49,51 @@ fn choices(p: &Params, game: &Game, legal: &[Action], also: &[Action], first: &A
     out
 }
 
+/// How often each player has been ready to trade so far: turns with an offer,
+/// and offers to them not refused. `prior` is counted on both sides.
+fn openness(game: &Game, prior: f64) -> Vec<f64> {
+    let n = game.num_players();
+    // The first turn moves one seat to the left each round.
+    let first = game.start_player().0 + n * game.round() as usize - (game.round() as usize - 1);
+    let mut seen = vec![(prior, 2.0 * prior); n];
+    let (mut turns, mut offered) = (0, false);
+    let mut asked: Option<PlayerId> = None;
+    for a in game.history() {
+        let answered = asked.take();
+        match a {
+            Action::ProposeTrade { to, .. } => {
+                offered = true;
+                asked = Some(*to);
+            }
+            Action::AcceptTrade | Action::RejectTrade | Action::CounterTrade { .. } => {
+                if let Some(q) = answered {
+                    seen[q.0].0 += !matches!(a, Action::RejectTrade) as u8 as f64;
+                    seen[q.0].1 += 1.0;
+                }
+            }
+            Action::EndTrading => {
+                let q = (first + turns / n + turns % n) % n;
+                seen[q].0 += offered as u8 as f64;
+                seen[q].1 += 1.0;
+                (turns, offered) = (turns + 1, false);
+            }
+            _ => {}
+        }
+    }
+    seen.iter().map(|(open, all)| open / all).collect()
+}
+
 /// What a finished game was worth to `me`: the win, and a little for the lead.
-fn play_out(plain: &Params, game: &Game, first: &Action, me: PlayerId, luck: u64) -> f64 {
+/// Rivals trade with the chances in `open`, if given.
+fn play_out(plain: &Params, game: &Game, first: &Action, me: PlayerId, luck: u64, open: Option<&[f64]>) -> f64 {
     let mut game = game.with_new_luck(luck);
-    let mut cores: Vec<Core> =
-        (0..game.num_players() as u64).map(|i| Core::new(luck.wrapping_mul(31).wrapping_add(i), plain.clone())).collect();
+    let mut dice = Rng::new(luck);
+    let mut cores: Vec<Core> = (0..game.num_players())
+        .map(|i| {
+            let trades = open.is_none_or(|o| (dice.next_u64() >> 11) as f64 / (1u64 << 53) as f64 <= o[i] || i == me.0);
+            Core::new(luck.wrapping_mul(31).wrapping_add(i as u64), Params { trades, ..plain.clone() })
+        })
+        .collect();
     let mut next = Some(first.clone());
     while let Some(q) = game.current_player() {
         let a = next.take().unwrap_or_else(|| cores[q.0].choose(&game, &game.legal_actions()));
@@ -86,6 +127,7 @@ pub(crate) fn second_thoughts(p: &Params, game: &Game, me: PlayerId, legal: &[Ac
         money_offers_per_turn: p.money_offers_per_turn.min(p.lookahead_offers),
         ..plain.clone()
     };
+    let open = (p.lookahead_openness > 0.0).then(|| openness(game, p.lookahead_openness));
     let mut results: Vec<Vec<f64>> = vec![vec![]; left.len()];
     // Paired by luck: the mean gain over our own choice and its standard error.
     let against_first = |r: &[Vec<f64>], i: usize| {
@@ -99,7 +141,7 @@ pub(crate) fn second_thoughts(p: &Params, game: &Game, me: PlayerId, legal: &[Ac
         for g in done..done + step {
             let bots = if g % 4 < p.lookahead_trading { &trading } else { &plain };
             for (i, a) in left.iter().enumerate() {
-                results[i].push(play_out(bots, game, a, me, luck.wrapping_add(g as u64)));
+                results[i].push(play_out(bots, game, a, me, luck.wrapping_add(g as u64), open.as_deref()));
             }
         }
         done += step;
@@ -120,4 +162,25 @@ pub(crate) fn second_thoughts(p: &Params, game: &Game, me: PlayerId, legal: &[Ac
         .filter(|((gain, error), _)| *gain > p.lookahead_margin * error && *gain > 0.0)
         .max_by(|a, b| a.0.0.total_cmp(&b.0.0))
         .map_or(first, |(_, i)| left[i].clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use impresario_engine::GameConfig;
+    use std::sync::Arc;
+
+    /// Seats 0 and 1 never trade; 2 and 3 play as usual.
+    #[test]
+    fn tells_who_trades() {
+        let mut game = Game::new(Arc::new(GameConfig::embedded()), 4, 3).unwrap();
+        let mut bots: Vec<Core> = (0..4).map(|i| Core::new(i, Params { trades: i > 1, ..Params::default() })).collect();
+        while game.round() < 4 {
+            let q = game.current_player().unwrap();
+            let a = bots[q.0].choose(&game, &game.legal_actions());
+            game.apply(a).unwrap();
+        }
+        let open = openness(&game, 1.0);
+        assert!(open[0].max(open[1]) < 0.3 && open[2].min(open[3]) > 0.5, "{open:?}");
+    }
 }

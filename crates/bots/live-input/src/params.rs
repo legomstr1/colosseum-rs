@@ -182,6 +182,12 @@ pub struct Params {
     pub lookahead_offers: usize,
     /// How many of every four of those games have that trading; the rest none.
     pub lookahead_trading: usize,
+    /// In those games a rival trades only as often as it has so far: this many
+    /// imagined trades and as many refusals are added to what it really did
+    /// (0 = everyone always trades).
+    pub lookahead_openness: f64,
+    /// Whether to make and take offers at all.
+    pub trades: bool,
     /// What a point of lead counts for, against 1 for a win.
     pub lookahead_lead: f64,
 
@@ -287,6 +293,8 @@ impl Default for Params {
             lookahead_swaps: 1,
             lookahead_offers: 0,
             lookahead_trading: 4,
+            lookahead_openness: 0.0,
+            trades: true,
             lookahead_lead: 0.03,
             dice_medal_weight: 100.0,
             dice_rival_weight: 0.005,
